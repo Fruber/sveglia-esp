@@ -1,0 +1,50 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Progetto
+
+Radiosveglia per la scheda WT32-SC01-PLUS (ESP32-S3, display 480x320 ST7796, touch FT5x06). Firmware in C con ESP-IDF 6.1 e UI in LVGL 9. Funzioni previste: web radio in streaming, MP3 da microSD, sveglie, lista radio gestibile da una pagina web servita dalla scheda (selezione dal display). Specifiche hardware e pin: `docs/WT32-SC01-PLUS_DOCUMENTATION_EN.md` (è la documentazione di un altro progetto PlatformIO/Arduino sulla stessa scheda, usata solo come riferimento per i pin).
+
+## Comandi
+
+ESP-IDF è in `C:\esp\v6.1\esp-idf`; in PowerShell attivare l'ambiente con:
+
+```
+. C:\Espressif\tools\Microsoft.v6.1.PowerShell_profile.ps1
+```
+
+Poi: `idf.py set-target esp32s3` (una volta), `idf.py build`, `idf.py -p COM5 flash monitor` (la scheda è su COM5). La prima build è lenta (oltre 10 minuti).
+
+## Architettura
+
+- `main/` contiene solo `app_main`, che inizializza i moduli e costruisce la UI.
+- `components/board/` incapsula tutto l'hardware della scheda (pin in `board.h`): bus i80 8-bit + ST7796, touch FT5x06 su I2C, backlight LEDC, e l'aggancio a LVGL tramite `esp_lvgl_port`. I pin I2S (BCLK 36, LRC 35, DOUT 37) e SD (SPI: CS 41, CLK 39, MOSI 40, MISO 38) sono già definiti ma non ancora usati.
+- Qualsiasi chiamata LVGL fuori dal task LVGL va racchiusa in `lvgl_port_lock(0)` / `lvgl_port_unlock()`.
+- L'encoder rotativo è su A=GPIO14, B=GPIO13, pulsante=GPIO21 (definiti in `board.h`; da collegare a LVGL come `lv_indev` encoder). La PSRAM è quad (modulo 16MB/2MB): non usare la modalità octal, che occuperebbe i GPIO 35-37 usati dall'I2S.
+- Le dipendenze del registry sono dichiarate nei `idf_component.yml` dei singoli componenti. `managed_components/`, `build/` e `sdkconfig` non sono versionati; i default stanno in `sdkconfig.defaults` (flash 16MB, PSRAM quad, partizioni custom in `partitions.csv`).
+- Scelta di progetto: si usa un componente `board` proprio sopra i driver ufficiali Espressif invece del BSP `espp/smartpanlee-sc01-plus` (C++, con molte dipendenze).
+
+## Funzioni pianificate
+
+- **Luminosità automatica:** ora di inizio e fine abbassamento configurabili (anche a cavallo della mezzanotte), con valori in NVS e modificabili dalla pagina impostazioni.
+
+- **Modalita' inattivita' (da fare):** se non si tocca nulla per un tempo configurabile in minuti, lo schermo mostra solo l'ora in grande, la data e, in piccolo, la prossima sveglia. Il tempo va tra le impostazioni (NVS, modificabile anche da web). Da decidere: cosa deve svegliare lo schermo (tocco, encoder, sveglia che suona) e se abbassare anche la luminosita'.
+
+## OTA
+
+Due slot app (`ota_0`/`ota_1`, 3 MB ciascuno) con rollback attivo. Si aggiorna dalla pagina web (sezione Firmware) o con `curl -X POST -H "X-OTA-Password: <pw>" --data-binary @build/sveglia_esp.bin http://<ip>/api/ota`. La password e' `CONFIG_SVEGLIA_OTA_PASSWORD` (default `sveglia`, da cambiare con menuconfig; viaggia in chiaro su HTTP). Il server rifiuta file che non siano un firmware di questo progetto (controllo del nome progetto nell'app descriptor). `main/main.c` conferma l'immagine dopo 15 s di funzionamento (`esp_ota_mark_app_valid_cancel_rollback`), altrimenti il bootloader torna alla versione precedente. La versione mostrata e' `PROJECT_VER` nel `CMakeLists.txt` radice: va incrementata a ogni rilascio. Provato su hardware: 0.1.0 (ota_0) -> 0.1.1 (ota_1) via WiFi; il ramo di rollback in caso di crash non e' stato provato.
+
+## WiFi
+
+Provisioning con SoftAP (`espressif/network_provisioning`, app "ESP SoftAP Prov", rete `SVEGLIA_xxxxxx`, sicurezza 1, PoP in `CONFIG_SVEGLIA_PROV_POP`). Il reset del WiFi avviene solo tenendo premuto il pulsante dell'encoder (GPIO21) per 3 s entro 20 s dall'accensione (`main/main.c`, `net_reset_provisioning()`).
+
+## Requisiti UI (da rispettare nelle schermate LVGL)
+
+- Tema scuro con sfondo nero, su tutte le pagine. Niente barre di scorrimento (`LV_SCROLLBAR_MODE_OFF`, pagine non scrollabili).
+- Pagina principale: solo ora, informazioni radio (stazione/stato), abilitazione radio e LED, volume, e i richiami alle altre pagine.
+- Altre pagine: radio, LED, impostazioni sveglia.
+
+## Da verificare su hardware
+
+Orientamento del display (`swap_xy`/`mirror`), inversione colori e flag `swap_xy`/`mirror` del touch in `board.c` sono valori iniziali non ancora provati sulla scheda.

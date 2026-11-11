@@ -1,0 +1,9 @@
+menu "Sveglia - web"
+    config SVEGLIA_OTA_PASSWORD
+        string "Password per l'aggiornamento firmware (OTA)"
+        default "sveglia"
+        help
+            Richiesta dalla pagina web per caricare un nuovo firmware. Cambiala: il valore
+            predefinito e' noto. Viaggia in chiaro su HTTP, quindi protegge solo da usi
+            accidentali o da chi non sta intercettando la rete locale.
+endmenu

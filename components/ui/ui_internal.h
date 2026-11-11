@@ -1,0 +1,15 @@
+#pragma once
+/* Funzioni condivise tra ui.c e ui_alarm.c (non fanno parte dell'API pubblica del componente) */
+#include "lvgl.h"
+
+lv_obj_t *ui_new_page(void);   /* pagina nera, non scrollabile, senza scrollbar */
+lv_obj_t *ui_new_label(lv_obj_t *parent, const char *txt, const lv_font_t *font, lv_color_t col);
+void ui_add_back(lv_obj_t *page, const char *title);   /* pulsante Home + titolo */
+lv_obj_t *ui_main_page(void);
+
+/* pagine delle sveglie: `list_page` e' la pagina raggiunta dal pulsante Sveglia della principale */
+void ui_alarm_build(lv_obj_t *list_page);
+void ui_alarm_tick(void);   /* una volta al secondo: mostra/nasconde la pagina "sveglia in corso" */
+
+/* pagina di inattivita' (ora grande, data, prossima sveglia) e controllo della luminosita' */
+void ui_idle_build(void);

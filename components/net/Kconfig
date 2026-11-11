@@ -1,0 +1,11 @@
+menu "Sveglia"
+    config SVEGLIA_PROV_POP
+        string "Proof of possession per il provisioning SoftAP"
+        default "abcd1234"
+    config SVEGLIA_NTP_SERVER
+        string "Server NTP"
+        default "pool.ntp.org"
+    config SVEGLIA_TIMEZONE
+        string "Fuso orario POSIX"
+        default "CET-1CEST,M3.5.0,M10.5.0/3"
+endmenu

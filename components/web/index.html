@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Radiosveglia</title>
+<style>
+  :root { color-scheme: dark; --bg:#000; --card:#141414; --line:#2a2a2a; --fg:#eee; --mute:#999; --acc:#3b82f6; --bad:#ef4444; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:16px; background:var(--bg); color:var(--fg); font:16px/1.4 system-ui,sans-serif; max-width:720px; margin-inline:auto; }
+  h1 { font-size:1.5rem; margin:0 0 16px; }
+  h2 { font-size:1.1rem; margin:0 0 10px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:16px; }
+  ul { list-style:none; margin:0 0 10px; padding:0; }
+  li { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--line); }
+  li:last-child { border-bottom:0; }
+  li span { overflow-wrap:anywhere; }
+  small { color:var(--mute); }
+  button, input[type=file]::file-selector-button { background:var(--acc); color:#fff; border:0; border-radius:8px; padding:8px 14px; font:inherit; cursor:pointer; }
+  button.del { background:transparent; color:var(--bad); border:1px solid var(--bad); flex:none; }
+  input[type=text], input:not([type]) { width:100%; background:#000; color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:8px; font:inherit; margin-bottom:8px; }
+  .warn { color:#f59e0b; margin-bottom:8px; }
+  .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  progress { width:100%; }
+  .al { border-top:1px solid var(--line); padding:10px 0; }
+  .chip { display:inline-flex; gap:2px; margin-right:6px; }
+  select, input[type=time] { background:#000; color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:8px; font:inherit; }
+  select { width:100%; margin:8px 0; }
+</style>
+</head>
+<body>
+<h1>Radiosveglia</h1>
+
+<section>
+  <h2>File MP3</h2>
+  <div id="sdwarn" class="warn"></div>
+  <ul id="files"></ul>
+  <input type="file" id="up" accept=".mp3,audio/mpeg" multiple>
+  <div id="prog"></div>
+</section>
+
+<section>
+  <h2>Radio</h2>
+  <ul id="radios"></ul>
+  <form id="rf">
+    <input id="rn" placeholder="Nome" maxlength="31" required>
+    <input id="ru" placeholder="http://server/stream.mp3" maxlength="159" required>
+    <button>Aggiungi</button>
+  </form>
+  <small>Sono supportati stream MP3 (http o https).</small>
+</section>
+
+<section>
+  <h2>Sveglie</h2>
+  <div id="alarms"></div>
+</section>
+
+<section>
+  <h2>Schermo</h2>
+  <label>Inattivit&agrave; (minuti, 0 = mai) <input type="number" id="idle" min="0" max="240" style="width:80px"></label>
+  <p><small>Dopo questo tempo senza tocchi n&eacute; movimenti dell'encoder mostra solo ora, data e prossima sveglia. Qualsiasi tocco, l'encoder o una sveglia riportano alla pagina principale.</small></p>
+  <label><input type="checkbox" id="dimon"> abbassa la luminosit&agrave; nella pagina di inattivit&agrave;</label>
+  <div class="row" style="margin-top:8px">dalle <input type="time" id="ds"> alle <input type="time" id="de">
+    luminosit&agrave; <input type="range" id="lvl" min="1" max="100"> <span id="lvlv"></span></div>
+  <small>Fuori da questa fascia, e in tutte le altre pagine, la luminosit&agrave; &egrave; al 100%.</small>
+  <div class="row" style="margin-top:8px"><button id="setsave">Salva</button> <small id="setmsg"></small></div>
+</section>
+
+<section>
+  <h2>Firmware</h2>
+  <div id="fwinfo"><small>...</small></div>
+  <input type="password" id="otapw" placeholder="Password aggiornamento" autocomplete="off">
+  <input type="file" id="fw" accept=".bin">
+  <div class="row"><button id="fwgo">Aggiorna firmware</button> <small id="fwmsg"></small></div>
+  <progress id="fwbar" max="100" value="0" hidden></progress>
+</section>
+
+<section>
+  <h2>LED</h2>
+  <div class="row">
+    <input type="color" id="col" value="#ffffff">
+    <label><input type="checkbox" id="lon"> acceso</label>
+  </div>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => n > 1048576 ? (n/1048576).toFixed(1)+' MB' : Math.ceil(n/1024)+' KB';
+async function api(url, opt) {
+  const r = await fetch(url, opt);
+  if (!r.ok) throw new Error((await r.text()) || r.status);
+  return r.json();
+}
+
+async function loadFiles() {
+  const d = await api('/api/files');
+  $('sdwarn').textContent = d.mounted ? '' : 'microSD non disponibile';
+  $('files').innerHTML = d.files.length ? d.files.map(f =>
+    `<li><span>${esc(f.name)} <small>${fmt(f.size)}</small></span><button class="del" data-f="${encodeURIComponent(f.name)}">Elimina</button></li>`
+  ).join('') : '<li><small>Nessun file nella cartella mp3</small></li>';
+  refreshAlarms();
+}
+$('files').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-f]');
+  if (!b || !confirm('Eliminare ' + decodeURIComponent(b.dataset.f) + '?')) return;
+  try { await api('/api/files?name=' + b.dataset.f, {method:'DELETE'}); } catch (x) { alert('Errore: ' + x.message); }
+  loadFiles();
+});
+function safeName(n) {
+  n = n.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9._ -]/g, '_').replace(/^\.+/, '');
+  if (!/\.mp3$/i.test(n)) n += '.mp3';
+  return n.slice(-63);
+}
+function upload(f) {
+  return new Promise(res => {
+    const x = new XMLHttpRequest();
+    const p = document.createElement('div');
+    p.innerHTML = '<small></small><progress max="100" value="0"></progress>';
+    $('prog').appendChild(p);
+    const label = p.querySelector('small'), bar = p.querySelector('progress');
+    const name = safeName(f.name);
+    label.textContent = name;
+    x.open('POST', '/api/files?name=' + encodeURIComponent(name));
+    x.upload.onprogress = e => { if (e.lengthComputable) bar.value = 100 * e.loaded / e.total; };
+    x.onload = () => { label.textContent = name + (x.status === 200 ? ' - caricato' : ' - errore: ' + x.responseText); res(); };
+    x.onerror = () => { label.textContent = name + ' - errore di rete'; res(); };
+    x.send(f);
+  });
+}
+$('up').addEventListener('change', async e => {
+  $('prog').innerHTML = '';
+  for (const f of e.target.files) await upload(f);
+  e.target.value = '';
+  loadFiles();
+});
+
+async function loadRadios() {
+  const d = await api('/api/radios');
+  $('radios').innerHTML = d.length ? d.map((r, i) =>
+    `<li><span>${esc(r.name)}<br><small>${esc(r.url)}</small></span><button class="del" data-i="${i}">Elimina</button></li>`
+  ).join('') : '<li><small>Nessuna stazione</small></li>';
+  refreshAlarms();
+}
+$('radios').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-i]');
+  if (!b) return;
+  try { await api('/api/radios?i=' + b.dataset.i, {method:'DELETE'}); } catch (x) { alert('Errore: ' + x.message); }
+  loadRadios();
+});
+$('rf').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    await api('/api/radios', {method:'POST', body: JSON.stringify({name:$('rn').value.trim(), url:$('ru').value.trim()})});
+    e.target.reset();
+  } catch (x) { alert('Errore: ' + x.message); }
+  loadRadios();
+});
+
+const hex = (r,g,b) => '#' + [r,g,b].map(v => v.toString(16).padStart(2,'0')).join('');
+async function loadLed() {
+  const d = await api('/api/led');
+  $('col').value = hex(d.r, d.g, d.b);
+  $('lon').checked = d.on;
+}
+async function sendLed() {
+  const c = $('col').value;
+  await api('/api/led', {method:'POST', body: JSON.stringify({
+    r: parseInt(c.slice(1,3),16), g: parseInt(c.slice(3,5),16), b: parseInt(c.slice(5,7),16), on: $('lon').checked})});
+}
+$('col').addEventListener('change', sendLed);
+$('lon').addEventListener('change', sendLed);
+
+const DAYS = ['L','M','M','G','V','S','D'];
+let alarmTimer;
+function refreshAlarms() { clearTimeout(alarmTimer); alarmTimer = setTimeout(loadAlarms, 150); }
+async function loadAlarms() {
+  const [al, rs, fs] = await Promise.all([api('/api/alarms'), api('/api/radios'), api('/api/files')]);
+  const opts = rs.map((r, i) => `<option value="r:${i}">Radio: ${esc(r.name)}</option>`).join('') +
+    fs.files.map(f => `<option value="f:${esc(f.name)}">MP3: ${esc(f.name)}</option>`).join('');
+  $('alarms').innerHTML = al.map(a => {
+    const keep = a.name ? `<option value="keep">${a.source ? 'MP3' : 'Radio'}: ${esc(a.name)} (salvata)</option>`
+                        : '<option value="">Scegli una sorgente</option>';
+    const days = DAYS.map((d, k) =>
+      `<label class="chip"><input type="checkbox" class="dy" data-k="${k}" ${a.days & (1 << k) ? 'checked' : ''}>${d}</label>`).join('');
+    const tm = String(a.h).padStart(2, '0') + ':' + String(a.m).padStart(2, '0');
+    return `<div class="al" data-i="${a.i}">
+      <div class="row"><strong>Sveglia ${a.i + 1}</strong>
+        <label><input type="checkbox" class="en" ${a.enabled ? 'checked' : ''}> attiva</label>
+        <input type="time" class="tm" value="${tm}"></div>
+      <div class="row">${days} <small>(nessun giorno = una volta sola)</small></div>
+      <select class="src">${keep}${opts}</select>
+      <div class="row"><label>Volume <input type="range" class="vol" min="0" max="100" value="${a.volume}"></label>
+        <button class="sv">Salva</button> <small class="msg"></small></div></div>`;
+  }).join('');
+}
+$('alarms').addEventListener('click', async e => {
+  const b = e.target.closest('button.sv');
+  if (!b) return;
+  const el = b.closest('.al'), msg = el.querySelector('.msg');
+  const time = el.querySelector('.tm').value;
+  if (!time) { msg.textContent = 'imposta l\'orario'; return; }
+  const [h, m] = time.split(':').map(Number);
+  let days = 0;
+  el.querySelectorAll('.dy').forEach(c => { if (c.checked) days |= 1 << Number(c.dataset.k); });
+  const body = {i: Number(el.dataset.i), enabled: el.querySelector('.en').checked, h, m, days,
+                volume: Number(el.querySelector('.vol').value)};
+  const s = el.querySelector('.src').value;
+  if (s.startsWith('r:')) body.radio = Number(s.slice(2));
+  else if (s.startsWith('f:')) body.file = s.slice(2);
+  try { await api('/api/alarms', {method:'POST', body: JSON.stringify(body)}); msg.textContent = 'salvata'; }
+  catch (x) { msg.textContent = 'errore: ' + x.message; }
+});
+
+async function loadInfo() {
+  try {
+    const d = await api('/api/info');
+    $('fwinfo').innerHTML = `Versione <strong>${esc(d.version)}</strong> &middot; partizione ${esc(d.partition)}<br><small>compilato ${esc(d.date)} ${esc(d.time)} &middot; ESP-IDF ${esc(d.idf)}</small>`;
+  } catch (x) { $('fwinfo').textContent = 'info non disponibile'; }
+}
+$('fwgo').addEventListener('click', () => {
+  const f = $('fw').files[0], msg = $('fwmsg');
+  if (!f) { msg.textContent = 'scegli il file .bin'; return; }
+  if (!confirm('Aggiornare il firmware con ' + f.name + '? La scheda si riavviera.')) return;
+  const x = new XMLHttpRequest();
+  x.open('POST', '/api/ota');
+  x.setRequestHeader('X-OTA-Password', $('otapw').value);
+  $('fwbar').hidden = false; $('fwbar').value = 0;
+  x.upload.onprogress = e => { if (e.lengthComputable) $('fwbar').value = 100 * e.loaded / e.total; };
+  x.onload = () => {
+    if (x.status === 200) {
+      msg.textContent = 'aggiornato: riavvio in corso...';
+      setTimeout(() => location.reload(), 15000);
+    } else {
+      msg.textContent = 'errore: ' + x.responseText;
+    }
+  };
+  x.onerror = () => { msg.textContent = 'errore di rete'; };
+  msg.textContent = 'caricamento...';
+  x.send(f);
+});
+
+async function loadSettings() {
+  const d = await api('/api/settings');
+  $('idle').value = d.idle; $('dimon').checked = d.dim;
+  $('ds').value = d.ds; $('de').value = d.de;
+  $('lvl').value = d.level; $('lvlv').textContent = d.level + '%';
+}
+$('lvl').addEventListener('input', () => { $('lvlv').textContent = $('lvl').value + '%'; });
+$('setsave').addEventListener('click', async () => {
+  try {
+    await api('/api/settings', {method:'POST', body: JSON.stringify({
+      idle: Number($('idle').value), dim: $('dimon').checked, ds: $('ds').value, de: $('de').value, level: Number($('lvl').value)})});
+    $('setmsg').textContent = 'salvato';
+  } catch (x) { $('setmsg').textContent = 'errore: ' + x.message; }
+});
+
+loadFiles(); loadRadios(); loadLed(); loadInfo(); loadSettings();
+</script>
+</body>
+</html>

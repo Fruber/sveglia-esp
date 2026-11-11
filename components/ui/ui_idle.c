@@ -1,0 +1,136 @@
+#include <stdio.h>
+#include <time.h>
+#include "alarms.h"
+#include "board.h"
+#include "net.h"
+#include "settings.h"
+#include "ui_internal.h"
+
+/* Pagina di inattivita': ora grande, data e prossima sveglia in piccolo.
+ * Qualsiasi attivita' (tocco, encoder, sveglia) riporta alla pagina principale.
+ * La luminosita' ridotta vale solo qui e solo nella finestra oraria impostata, altrimenti 100%. */
+
+static lv_obj_t *s_idle_page, *s_time, *s_date, *s_next;
+static uint32_t s_enter_tick;
+static int s_last_bl = -1;
+static int s_div;
+
+static const char *DAYS[] = {"Domenica", "Lunedi'", "Martedi'", "Mercoledi'", "Giovedi'", "Venerdi'", "Sabato"};
+static const char *DAYS_SHORT[] = {"Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"};
+static const char *MONTHS[] = {"gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"};
+
+static bool in_dim_window(const settings_t *s)
+{
+    if (!s->dim_enabled || !net_time_valid()) return false;
+    time_t now = time(NULL);
+    struct tm tm;
+    localtime_r(&now, &tm);
+    int m = tm.tm_hour * 60 + tm.tm_min;
+    int start = s->dim_start_h * 60 + s->dim_start_m;
+    int end = s->dim_end_h * 60 + s->dim_end_m;
+    if (start == end) return false;
+    return start < end ? (m >= start && m < end) : (m >= start || m < end);   /* anche a cavallo della mezzanotte */
+}
+
+static void refresh_labels(void)
+{
+    if (!net_time_valid()) {
+        lv_label_set_text(s_time, "--:--");
+        lv_label_set_text(s_date, "");
+        lv_label_set_text(s_next, "");
+        return;
+    }
+    time_t now = time(NULL);
+    struct tm tn;
+    localtime_r(&now, &tn);
+    lv_label_set_text_fmt(s_time, "%02d:%02d", tn.tm_hour, tn.tm_min);
+    lv_label_set_text_fmt(s_date, "%s %d %s %d", DAYS[tn.tm_wday], tn.tm_mday, MONTHS[tn.tm_mon], tn.tm_year + 1900);
+
+    time_t when;
+    int idx;
+    alarm_t a;
+    if (alarms_next(&when, &idx) && alarms_get(idx, &a)) {
+        struct tm tw;
+        localtime_r(&when, &tw);
+        /* distanza in giorni di calendario tra oggi e il giorno della sveglia */
+        struct tm d0 = tn, d1 = tw;
+        d0.tm_hour = d0.tm_min = d0.tm_sec = 0; d0.tm_isdst = -1;
+        d1.tm_hour = d1.tm_min = d1.tm_sec = 0; d1.tm_isdst = -1;
+        int days = (int)((mktime(&d1) - mktime(&d0) + 43200) / 86400);
+        char day[16];
+        if (days == 0) snprintf(day, sizeof(day), "Oggi");
+        else if (days == 1) snprintf(day, sizeof(day), "Domani");
+        else snprintf(day, sizeof(day), "%s", DAYS_SHORT[tw.tm_wday]);
+        lv_label_set_text_fmt(s_next, LV_SYMBOL_BELL " %s %02d:%02d", day, tw.tm_hour, tw.tm_min);
+    } else {
+        lv_label_set_text(s_next, "Nessuna sveglia attiva");
+    }
+}
+
+static void idle_pressed_cb(lv_event_t *e)
+{
+    lv_screen_load(ui_main_page());
+}
+
+static void idle_timer_cb(lv_timer_t *t)
+{
+    /* l'encoder non passa da un indev LVGL: la sua attivita' la segnaliamo noi */
+    int delta;
+    bool pressed;
+    board_encoder_read(&delta, &pressed);
+    if (delta != 0 || pressed) lv_display_trigger_activity(board_display());
+
+    settings_t s;
+    settings_get(&s);
+    uint32_t inactive = lv_display_get_inactive_time(board_display());
+    bool busy = alarms_state() != ALARM_IDLE;
+    bool on_idle = lv_screen_active() == s_idle_page;
+
+    if (!on_idle) {
+        if (s.idle_minutes > 0 && !busy && inactive >= (uint32_t)s.idle_minutes * 60000u) {
+            s_enter_tick = lv_tick_get();
+            s_div = 0;
+            refresh_labels();
+            lv_screen_load(s_idle_page);
+            on_idle = true;
+        }
+    } else if (busy) {
+        ui_alarm_tick();   /* una sveglia e' partita: mostra la sua pagina */
+        on_idle = false;
+    } else if (inactive + 200 < lv_tick_elaps(s_enter_tick)) {
+        lv_screen_load(ui_main_page());   /* attivita' dopo l'ingresso in inattivita' */
+        on_idle = false;
+    } else if (++s_div >= 5) {
+        s_div = 0;
+        refresh_labels();
+    }
+
+    int want = (on_idle && in_dim_window(&s)) ? s.dim_level : 100;
+    if (want != s_last_bl) {
+        board_set_backlight((uint8_t)want);
+        s_last_bl = want;
+    }
+}
+
+void ui_idle_build(void)
+{
+    s_idle_page = ui_new_page();
+    lv_obj_add_event_cb(s_idle_page, idle_pressed_cb, LV_EVENT_PRESSED, NULL);
+
+    /* ora in grande: font 48 ingrandito 2x con la trasformazione di LVGL */
+    s_time = ui_new_label(s_idle_page, "--:--", &lv_font_montserrat_48, lv_color_white());
+    lv_obj_set_size(s_time, 240, 56);
+    lv_obj_set_style_text_align(s_time, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_transform_pivot_x(s_time, 120, 0);
+    lv_obj_set_style_transform_pivot_y(s_time, 28, 0);
+    lv_obj_set_style_transform_scale(s_time, 512, 0);
+    lv_obj_align(s_time, LV_ALIGN_CENTER, 0, -40);
+
+    s_date = ui_new_label(s_idle_page, "", &lv_font_montserrat_28, lv_palette_main(LV_PALETTE_GREY));
+    lv_obj_align(s_date, LV_ALIGN_CENTER, 0, 62);
+
+    s_next = ui_new_label(s_idle_page, "", &lv_font_montserrat_20, lv_palette_darken(LV_PALETTE_GREY, 1));
+    lv_obj_align(s_next, LV_ALIGN_BOTTOM_MID, 0, -16);
+
+    lv_timer_create(idle_timer_cb, 200, NULL);
+}
