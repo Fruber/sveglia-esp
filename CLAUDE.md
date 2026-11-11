@@ -23,6 +23,8 @@ Poi: `idf.py set-target esp32s3` (una volta), `idf.py build`, `idf.py -p COM5 fl
 - Qualsiasi chiamata LVGL fuori dal task LVGL va racchiusa in `lvgl_port_lock(0)` / `lvgl_port_unlock()`.
 - L'encoder rotativo è su A=GPIO14, B=GPIO13, pulsante=GPIO21 (definiti in `board.h`; da collegare a LVGL come `lv_indev` encoder). La PSRAM è quad (modulo 16MB/2MB): non usare la modalità octal, che occuperebbe i GPIO 35-37 usati dall'I2S.
 - Le dipendenze del registry sono dichiarate nei `idf_component.yml` dei singoli componenti. `managed_components/`, `build/` e `sdkconfig` non sono versionati; i default stanno in `sdkconfig.defaults` (flash 16MB, PSRAM quad, partizioni custom in `partitions.csv`).
+- Memoria di LVGL: usa il `malloc` di sistema (`CONFIG_LV_USE_CLIB_MALLOC` in `sdkconfig.defaults`), non il pool interno da 64 KB. Con il pool interno la grafica si bloccava (battito dei log fermo, scheda viva in rete) appena si disegnava il testo ingrandito con `transform_scale` della pagina di inattivita'. Con `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096` le allocazioni sopra i 4 KB vanno in PSRAM. I buffer di disegno del display (`board.c`, 20 righe) restano in RAM interna per il DMA.
+- Diagnosi: `ui_idle.c` logga ingresso/uscita dall'inattivita', cambi di luminosita' e attivita' dell'encoder. Il battito periodico (un log di stato ogni 10 s, utile per capire se la grafica e' bloccata) e' stato rimosso: per diagnosticare un blocco conviene rimetterlo. Aprire la seriale con pyserial resetta la scheda; per leggere in modo affidabile salvare su file e riconnettersi se la porta cade.
 - Scelta di progetto: si usa un componente `board` proprio sopra i driver ufficiali Espressif invece del BSP `espp/smartpanlee-sc01-plus` (C++, con molte dipendenze).
 
 ## Funzioni pianificate
@@ -43,7 +45,7 @@ Provisioning con SoftAP (`espressif/network_provisioning`, app "ESP SoftAP Prov"
 
 - Tema scuro con sfondo nero, su tutte le pagine. Niente barre di scorrimento (`LV_SCROLLBAR_MODE_OFF`, pagine non scrollabili).
 - Pagina principale: solo ora, informazioni radio (stazione/stato), abilitazione radio e LED, volume, e i richiami alle altre pagine.
-- Altre pagine: radio, LED, impostazioni sveglia.
+- Altre pagine: radio, LED, sveglie e impostazioni (inattivita' e luminosita' ridotta); i richiami sono quattro pulsanti nella riga in basso.
 
 ## Da verificare su hardware
 

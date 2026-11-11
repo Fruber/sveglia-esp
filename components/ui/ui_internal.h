@@ -13,3 +13,6 @@ void ui_alarm_tick(void);   /* una volta al secondo: mostra/nasconde la pagina "
 
 /* pagina di inattivita' (ora grande, data, prossima sveglia) e controllo della luminosita' */
 void ui_idle_build(void);
+
+/* pagina Impostazioni (inattivita', luminosita' ridotta e fascia oraria) */
+void ui_settings_build(lv_obj_t *page);

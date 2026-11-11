@@ -11,7 +11,7 @@
 #include "net.h"
 #include "radios.h"
 
-static lv_obj_t *s_main, *s_page_radio, *s_page_led, *s_page_alarm;
+static lv_obj_t *s_main, *s_page_radio, *s_page_led, *s_page_alarm, *s_page_settings;
 static lv_obj_t *s_time, *s_date, *s_wifi, *s_radio_info, *s_vol_label;
 static lv_obj_t *s_sl_h, *s_sl_s, *s_sl_v, *s_preview;
 static lv_obj_t *s_radio_sw, *s_list_radio, *s_list_mp3;
@@ -177,14 +177,14 @@ static void build_main(void)
     lv_obj_align(vol, LV_ALIGN_TOP_LEFT, 170, 198);
     lv_obj_add_event_cb(vol, vol_cb, LV_EVENT_VALUE_CHANGED, NULL);
 
-    const int w = 140, h = 48, y = -14;
-    lv_obj_t *b;
-    b = new_button(s_main, "Radio", w, h, s_page_radio);
-    lv_obj_align(b, LV_ALIGN_BOTTOM_LEFT, 12, y);
-    b = new_button(s_main, "LED", w, h, s_page_led);
-    lv_obj_align(b, LV_ALIGN_BOTTOM_MID, 0, y);
-    b = new_button(s_main, "Sveglia", w, h, s_page_alarm);
-    lv_obj_align(b, LV_ALIGN_BOTTOM_RIGHT, -12, y);
+    const int w = 112, h = 48, y = -14, gap = 5;
+    const char *names[4] = {"Radio", "LED", "Sveglia", LV_SYMBOL_SETTINGS " Impost."};
+    lv_obj_t *targets[4] = {s_page_radio, s_page_led, s_page_alarm, s_page_settings};
+    for (int i = 0; i < 4; i++) {
+        lv_obj_t *b = new_button(s_main, names[i], w, h, targets[i]);
+        lv_obj_set_style_pad_hor(b, 4, 0);
+        lv_obj_align(b, LV_ALIGN_BOTTOM_LEFT, 8 + i * (w + gap), y);
+    }
 
     lv_timer_create(clock_tick, 1000, NULL);
     clock_tick(NULL);
@@ -317,11 +317,13 @@ void ui_init(void)
     s_page_radio = new_page();
     s_page_led = new_page();
     s_page_alarm = new_page();
+    s_page_settings = new_page();
 
     build_main();
     build_radio();
     build_led();
     ui_alarm_build(s_page_alarm);
+    ui_settings_build(s_page_settings);
     ui_idle_build();
 
     lv_screen_load(s_main);

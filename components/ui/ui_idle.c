@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <time.h>
 #include "alarms.h"
+#include "esp_log.h"
 #include "board.h"
 #include "net.h"
 #include "settings.h"
@@ -10,6 +11,7 @@
  * Qualsiasi attivita' (tocco, encoder, sveglia) riporta alla pagina principale.
  * La luminosita' ridotta vale solo qui e solo nella finestra oraria impostata, altrimenti 100%. */
 
+static const char *TAG = "idle";
 static lv_obj_t *s_idle_page, *s_time, *s_date, *s_next;
 static uint32_t s_enter_tick;
 static int s_last_bl = -1;
@@ -69,6 +71,7 @@ static void refresh_labels(void)
 
 static void idle_pressed_cb(lv_event_t *e)
 {
+    ESP_LOGI(TAG, "tocco sulla pagina di inattivita': torno alla principale");
     lv_screen_load(ui_main_page());
 }
 
@@ -78,7 +81,14 @@ static void idle_timer_cb(lv_timer_t *t)
     int delta;
     bool pressed;
     board_encoder_read(&delta, &pressed);
-    if (delta != 0 || pressed) lv_display_trigger_activity(board_display());
+    if (delta != 0 || pressed) {
+        static uint32_t last_log;
+        if (lv_tick_elaps(last_log) > 1000) {
+            ESP_LOGI(TAG, "encoder: delta=%d premuto=%d", delta, pressed);
+            last_log = lv_tick_get();
+        }
+        lv_display_trigger_activity(board_display());
+    }
 
     settings_t s;
     settings_get(&s);
@@ -90,14 +100,17 @@ static void idle_timer_cb(lv_timer_t *t)
         if (s.idle_minutes > 0 && !busy && inactive >= (uint32_t)s.idle_minutes * 60000u) {
             s_enter_tick = lv_tick_get();
             s_div = 0;
+            ESP_LOGI(TAG, "entro in inattivita': inattivo da %u ms (soglia %u min)", (unsigned)inactive, s.idle_minutes);
             refresh_labels();
             lv_screen_load(s_idle_page);
             on_idle = true;
         }
     } else if (busy) {
+        ESP_LOGI(TAG, "sveglia in corso: esco dall'inattivita'");
         ui_alarm_tick();   /* una sveglia e' partita: mostra la sua pagina */
         on_idle = false;
     } else if (inactive + 200 < lv_tick_elaps(s_enter_tick)) {
+        ESP_LOGI(TAG, "risveglio: inattivo %u ms, dall'ingresso %u ms", (unsigned)inactive, (unsigned)lv_tick_elaps(s_enter_tick));
         lv_screen_load(ui_main_page());   /* attivita' dopo l'ingresso in inattivita' */
         on_idle = false;
     } else if (++s_div >= 5) {
@@ -107,6 +120,7 @@ static void idle_timer_cb(lv_timer_t *t)
 
     int want = (on_idle && in_dim_window(&s)) ? s.dim_level : 100;
     if (want != s_last_bl) {
+        ESP_LOGI(TAG, "luminosita' %d%% -> %d%%", s_last_bl, want);
         board_set_backlight((uint8_t)want);
         s_last_bl = want;
     }
@@ -117,17 +131,18 @@ void ui_idle_build(void)
     s_idle_page = ui_new_page();
     lv_obj_add_event_cb(s_idle_page, idle_pressed_cb, LV_EVENT_PRESSED, NULL);
 
-    /* ora in grande: font 48 ingrandito 2x con la trasformazione di LVGL */
+    /* ora in grande: font 48 ingrandito 3x con la trasformazione di LVGL.
+     * Richiede la memoria di LVGL in PSRAM (CONFIG_LV_USE_CLIB_MALLOC): con il pool interno da 64 KB blocca la grafica. */
     s_time = ui_new_label(s_idle_page, "--:--", &lv_font_montserrat_48, lv_color_white());
     lv_obj_set_size(s_time, 240, 56);
     lv_obj_set_style_text_align(s_time, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_transform_pivot_x(s_time, 120, 0);
     lv_obj_set_style_transform_pivot_y(s_time, 28, 0);
-    lv_obj_set_style_transform_scale(s_time, 512, 0);
-    lv_obj_align(s_time, LV_ALIGN_CENTER, 0, -40);
+    lv_obj_set_style_transform_scale(s_time, 768, 0);   /* 256 = 1x */
+    lv_obj_align(s_time, LV_ALIGN_CENTER, 0, -50);
 
     s_date = ui_new_label(s_idle_page, "", &lv_font_montserrat_28, lv_palette_main(LV_PALETTE_GREY));
-    lv_obj_align(s_date, LV_ALIGN_CENTER, 0, 62);
+    lv_obj_align(s_date, LV_ALIGN_CENTER, 0, 66);
 
     s_next = ui_new_label(s_idle_page, "", &lv_font_montserrat_20, lv_palette_darken(LV_PALETTE_GREY, 1));
     lv_obj_align(s_next, LV_ALIGN_BOTTOM_MID, 0, -16);
