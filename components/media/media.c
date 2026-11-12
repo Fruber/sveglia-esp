@@ -63,12 +63,12 @@ int media_list(media_file_t *out, int max)
 
 void media_path(const char *name, char *buf, size_t len)
 {
-    snprintf(buf, len, "%s/%s", MEDIA_DIR, name);
+    snprintf(buf, len, "%s/%.*s", MEDIA_DIR, MEDIA_NAME_MAX - 1, name);   /* lunghezza massima nota al compilatore */
 }
 
 void media_tmp_path(const char *name, char *buf, size_t len)
 {
-    snprintf(buf, len, "%s/%s.tmp", MEDIA_DIR, name);
+    snprintf(buf, len, "%s/%.*s.tmp", MEDIA_DIR, MEDIA_NAME_MAX - 1, name);
 }
 
 esp_err_t media_upload_commit(const char *name)

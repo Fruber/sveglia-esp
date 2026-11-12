@@ -2,9 +2,11 @@
 #include "ui_internal.h"
 #include <string.h>
 #include <time.h>
+#include "esp_attr.h"
 #include "audio.h"
 #include "board.h"
 #include "esp_lvgl_port.h"
+#include "icons.h"
 #include "led.h"
 #include "lvgl.h"
 #include "media.h"
@@ -12,12 +14,12 @@
 #include "radios.h"
 
 static lv_obj_t *s_main, *s_page_radio, *s_page_led, *s_page_alarm, *s_page_settings;
-static lv_obj_t *s_time, *s_date, *s_wifi, *s_radio_info, *s_vol_label;
+static lv_obj_t *s_time, *s_date, *s_wifi, *s_radio_info, *s_vol_label, *s_vol_slider;
 static lv_obj_t *s_sl_h, *s_sl_s, *s_sl_v, *s_preview;
-static lv_obj_t *s_radio_sw, *s_list_radio, *s_list_mp3;
+static lv_obj_t *s_radio_icon, *s_led_icon, *s_list_radio, *s_list_mp3;
 static char s_now_name[48];            /* nome di cio' che e' in riproduzione */
 static int s_sel_radio;                /* stazione scelta (usata dall'interruttore Radio) */
-static media_file_t s_files[MEDIA_MAX_FILES];
+static EXT_RAM_BSS_ATTR media_file_t s_files[MEDIA_MAX_FILES];   /* in PSRAM */
 static int s_nfiles;
 
 static const char *DAYS[] = {"Domenica", "Lunedi'", "Martedi'", "Mercoledi'", "Giovedi'", "Venerdi'", "Sabato"};
@@ -46,28 +48,77 @@ static lv_obj_t *new_label(lv_obj_t *parent, const char *txt, const lv_font_t *f
     return l;
 }
 
-static void goto_cb(lv_event_t *e)
+/* ---------- navigazione: barra dei richiami e swipe ---------- */
+
+#define NPAGES 5
+static lv_obj_t *s_pages[NPAGES];   /* Home, Radio, LED, Sveglie, Impostazioni: ordine della barra e dello swipe */
+static const lv_image_dsc_t *NAV_ICONS[NPAGES] = {&icon_home_40, &icon_radio_40, &icon_lightbulb_40, &icon_alarm_40,
+                                                  &icon_settings_40};
+
+static int page_index(lv_obj_t *scr)
 {
-    lv_screen_load((lv_obj_t *)lv_event_get_user_data(e));
+    for (int i = 0; i < NPAGES; i++) {
+        if (s_pages[i] == scr) return i;
+    }
+    return -1;
 }
 
-static lv_obj_t *new_button(lv_obj_t *parent, const char *txt, int w, int h, lv_obj_t *target)
+/* cambio pagina secco, senza transizione: nasconde i tempi di ridisegno */
+static void nav_go(int from, int to)
 {
-    lv_obj_t *b = lv_button_create(parent);
-    lv_obj_set_size(b, w, h);
-    lv_obj_t *l = lv_label_create(b);
-    lv_label_set_text(l, txt);
-    lv_obj_center(l);
-    lv_obj_add_event_cb(b, goto_cb, LV_EVENT_CLICKED, target);
-    return b;
+    if (to < 0 || to >= NPAGES) return;
+    if (lv_screen_active() != s_pages[to]) lv_screen_load(s_pages[to]);
 }
 
-static void add_back(lv_obj_t *page, const char *title)
+static void nav_btn_cb(lv_event_t *e)
 {
-    lv_obj_t *b = new_button(page, LV_SYMBOL_LEFT " Home", 110, 44, s_main);
-    lv_obj_align(b, LV_ALIGN_TOP_LEFT, 8, 8);
+    intptr_t ud = (intptr_t)lv_event_get_user_data(e);
+    nav_go((int)(ud >> 8), (int)(ud & 0xFF));
+}
+
+/* swipe: a sinistra la pagina successiva, a destra la precedente */
+static void gesture_cb(lv_event_t *e)
+{
+    lv_indev_t *indev = lv_indev_active();
+    if (!indev) return;
+    lv_dir_t dir = lv_indev_get_gesture_dir(indev);
+    int cur = page_index(lv_screen_active());
+    if (cur < 0) return;
+    if (dir == LV_DIR_LEFT && cur < NPAGES - 1) nav_go(cur, cur + 1);
+    else if (dir == LV_DIR_RIGHT && cur > 0) nav_go(cur, cur - 1);
+}
+
+void ui_nav_add(lv_obj_t *page, int active)
+{
+    const int w = 88, h = 48, gap = 6;
+    for (int i = 0; i < NPAGES; i++) {
+        lv_obj_t *b = lv_button_create(page);
+        lv_obj_set_size(b, w, h);
+        lv_obj_align(b, LV_ALIGN_BOTTOM_LEFT, 8 + i * (w + gap), -6);
+        /* solo contorno blu, sfondo nero */
+        lv_obj_set_style_bg_color(b, lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_color(b, lv_palette_main(LV_PALETTE_BLUE), 0);
+        lv_obj_set_style_border_width(b, 2, 0);
+        lv_obj_set_style_border_opa(b, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(b, 10, 0);
+        lv_obj_set_style_shadow_width(b, 0, 0);
+        lv_obj_set_style_outline_width(b, 0, 0);
+        lv_obj_set_style_bg_color(b, lv_palette_darken(LV_PALETTE_BLUE, 4), LV_STATE_PRESSED);
+        lv_obj_add_event_cb(b, nav_btn_cb, LV_EVENT_CLICKED, (void *)(intptr_t)((active << 8) | i));
+
+        lv_obj_t *img = lv_image_create(b);
+        lv_image_set_src(img, NAV_ICONS[i]);
+        lv_obj_set_style_image_recolor(img, i == active ? lv_palette_main(LV_PALETTE_GREEN) : lv_color_white(), 0);
+        lv_obj_set_style_image_recolor_opa(img, LV_OPA_COVER, 0);
+        lv_obj_center(img);
+    }
+}
+
+static void add_title(lv_obj_t *page, const char *title)
+{
     lv_obj_t *t = new_label(page, title, &lv_font_montserrat_28, lv_color_white());
-    lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 12);
+    lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 8);
 }
 
 /* accesso alle utilita' da ui_alarm.c */
@@ -76,33 +127,58 @@ lv_obj_t *ui_new_label(lv_obj_t *parent, const char *txt, const lv_font_t *font,
 {
     return new_label(parent, txt, font, col);
 }
-void ui_add_back(lv_obj_t *page, const char *title) { add_back(page, title); }
+void ui_add_title(lv_obj_t *page, const char *title) { add_title(page, title); }
 lv_obj_t *ui_main_page(void) { return s_main; }
 
 /* ---------- pagina principale ---------- */
 
-static void radio_sw_cb(lv_event_t *e)
+static void set_icon_state(lv_obj_t *icon, bool on)
 {
-    bool on = lv_obj_has_state(lv_event_get_target_obj(e), LV_STATE_CHECKED);
+    lv_obj_set_style_image_recolor(icon, lv_palette_main(on ? LV_PALETTE_GREEN : LV_PALETTE_GREY), 0);
+}
+
+/* le icone seguono lo stato reale (la riproduzione puo' partire anche dalla pagina Radio o da una sveglia) */
+static void update_icons(void)
+{
+    audio_state_t st = audio_get_state();
+    bool active = st == AUDIO_CONNECTING || st == AUDIO_BUFFERING || st == AUDIO_PLAYING;
+    set_icon_state(s_radio_icon, active);
+    set_icon_state(s_led_icon, led_is_enabled());
+    /* il volume si vede solo quando un audio e' attivo */
+    if (active) {
+        lv_obj_remove_flag(s_vol_slider, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_remove_flag(s_vol_label, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(s_vol_slider, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(s_vol_label, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+static void radio_icon_cb(lv_event_t *e)
+{
+    audio_state_t st = audio_get_state();
+    bool active = st == AUDIO_CONNECTING || st == AUDIO_BUFFERING || st == AUDIO_PLAYING;
     radio_t r;
-    if (on && radios_get(s_sel_radio, &r)) {
+    if (!active && radios_get(s_sel_radio, &r)) {
         strlcpy(s_now_name, r.name, sizeof(s_now_name));
         audio_play_url(r.url);
     } else {
         audio_stop();
-        if (on) lv_obj_remove_state(lv_event_get_target_obj(e), LV_STATE_CHECKED);   /* nessuna stazione */
     }
+    update_icons();
 }
 
-static void led_sw_cb(lv_event_t *e)
+static void led_icon_cb(lv_event_t *e)
 {
-    led_set_enabled(lv_obj_has_state(lv_event_get_target_obj(e), LV_STATE_CHECKED));
+    led_set_enabled(!led_is_enabled());
+    update_icons();
 }
 
 static void vol_cb(lv_event_t *e)
 {
-    lv_label_set_text_fmt(s_vol_label, LV_SYMBOL_VOLUME_MAX " %d%%", (int)lv_slider_get_value(lv_event_get_target_obj(e)));
-    audio_set_volume((int)lv_slider_get_value(lv_event_get_target_obj(e)));
+    int v = (int)lv_slider_get_value(lv_event_get_target_obj(e));
+    lv_label_set_text_fmt(s_vol_label, "%d%%", v);
+    audio_set_volume(v);
 }
 
 static void clock_tick(lv_timer_t *t)
@@ -121,70 +197,79 @@ static void clock_tick(lv_timer_t *t)
             lv_label_set_text(s_date, net_is_connected() ? "sincronizzazione ora..." : "ora non disponibile");
         }
     }
-    audio_state_t st = audio_get_state();
-    switch (st) {
-    case AUDIO_CONNECTING: lv_label_set_text_fmt(s_radio_info, "Connessione: %s", s_now_name); break;
-    case AUDIO_BUFFERING:  lv_label_set_text_fmt(s_radio_info, "Buffering: %s", s_now_name); break;
-    case AUDIO_PLAYING:    lv_label_set_text_fmt(s_radio_info, LV_SYMBOL_AUDIO " %s", s_now_name); break;
-    case AUDIO_ERROR:      lv_label_set_text_fmt(s_radio_info, "Errore: %s", s_now_name); break;
-    default:               lv_label_set_text(s_radio_info, "Audio fermo"); break;
+    /* il nome si vede solo durante la riproduzione (niente "Audio fermo") */
+    if (audio_get_state() == AUDIO_PLAYING) {
+        lv_label_set_text_fmt(s_radio_info, LV_SYMBOL_AUDIO " %s", s_now_name);
+        lv_obj_remove_flag(s_radio_info, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(s_radio_info, LV_OBJ_FLAG_HIDDEN);
     }
-    /* l'interruttore segue lo stato reale (la riproduzione puo' partire anche dalla pagina Radio) */
-    bool active = st == AUDIO_CONNECTING || st == AUDIO_BUFFERING || st == AUDIO_PLAYING;
-    if (active != lv_obj_has_state(s_radio_sw, LV_STATE_CHECKED)) {
-        if (active) lv_obj_add_state(s_radio_sw, LV_STATE_CHECKED);
-        else lv_obj_remove_state(s_radio_sw, LV_STATE_CHECKED);
-    }
+    update_icons();
     lv_label_set_text(s_wifi, net_is_connected() ? LV_SYMBOL_WIFI : LV_SYMBOL_WARNING);
     ui_alarm_tick();
 }
 
-static lv_obj_t *labeled_switch(lv_obj_t *parent, const char *name, bool on, lv_event_cb_t cb, int x, int y)
+/* icona cliccabile (area di tocco piu' grande dell'immagine), grigia = disattivata, verde = attiva */
+static lv_obj_t *make_toggle_icon(lv_obj_t *parent, const lv_image_dsc_t *src, int x, lv_event_cb_t cb)
 {
-    lv_obj_t *sw = lv_switch_create(parent);
-    if (on) lv_obj_add_state(sw, LV_STATE_CHECKED);
-    lv_obj_align(sw, LV_ALIGN_TOP_LEFT, x, y);
-    lv_obj_add_event_cb(sw, cb, LV_EVENT_VALUE_CHANGED, NULL);
-    lv_obj_t *l = new_label(parent, name, &lv_font_montserrat_20, lv_color_white());
-    lv_obj_align_to(l, sw, LV_ALIGN_OUT_RIGHT_MID, 10, 0);
-    return sw;
+    lv_obj_t *box = lv_obj_create(parent);
+    lv_obj_remove_style_all(box);
+    lv_obj_set_size(box, 52, 44);
+    lv_obj_align(box, LV_ALIGN_TOP_LEFT, x, 4);
+    lv_obj_add_flag(box, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_flag(box, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_event_cb(box, cb, LV_EVENT_CLICKED, NULL);
+
+    lv_obj_t *img = lv_image_create(box);
+    lv_image_set_src(img, src);
+    lv_obj_set_style_image_recolor_opa(img, LV_OPA_COVER, 0);
+    set_icon_state(img, false);
+    lv_obj_center(img);
+    return img;
 }
 
 static void build_main(void)
 {
-    s_time = new_label(s_main, "--:--", &lv_font_montserrat_48, lv_color_white());
-    lv_obj_align(s_time, LV_ALIGN_TOP_MID, 0, 8);
-    s_date = new_label(s_main, "", &lv_font_montserrat_20, lv_palette_main(LV_PALETTE_GREY));
-    lv_obj_align(s_date, LV_ALIGN_TOP_MID, 0, 66);
-    s_wifi = new_label(s_main, LV_SYMBOL_WARNING, &lv_font_montserrat_20, lv_palette_main(LV_PALETTE_GREY));
-    lv_obj_align(s_wifi, LV_ALIGN_TOP_RIGHT, -12, 10);
+    /* barra superiore: radio e LED a sinistra, WiFi a destra */
+    s_radio_icon = make_toggle_icon(s_main, &icon_radio_32, 8, radio_icon_cb);
+    s_led_icon = make_toggle_icon(s_main, &icon_lightbulb_32, 64, led_icon_cb);
+    s_wifi = new_label(s_main, LV_SYMBOL_WARNING, &lv_font_montserrat_28, lv_palette_main(LV_PALETTE_GREY));
+    lv_obj_align(s_wifi, LV_ALIGN_TOP_RIGHT, -12, 8);
 
-    s_radio_info = new_label(s_main, "Audio fermo", &lv_font_montserrat_20, lv_palette_main(LV_PALETTE_LIGHT_BLUE));
+    /* ora ingrandita 2x (font 48 + trasformazione), centrata nell'area a sinistra del volume */
+    s_time = new_label(s_main, "--:--", &lv_font_montserrat_48, lv_color_white());
+    lv_obj_set_size(s_time, 240, 56);
+    lv_obj_set_style_text_align(s_time, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_transform_pivot_x(s_time, 120, 0);
+    lv_obj_set_style_transform_pivot_y(s_time, 28, 0);
+    lv_obj_set_style_transform_scale(s_time, 512, 0);
+    lv_obj_align(s_time, LV_ALIGN_TOP_MID, 0, 64);
+
+    s_date = new_label(s_main, "", &lv_font_montserrat_20, lv_palette_main(LV_PALETTE_GREY));
+    lv_obj_set_width(s_date, 440);
+    lv_obj_set_style_text_align(s_date, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(s_date, LV_ALIGN_TOP_MID, 0, 148);
+
+    s_radio_info = new_label(s_main, "", &lv_font_montserrat_20, lv_palette_main(LV_PALETTE_LIGHT_BLUE));
     lv_obj_set_width(s_radio_info, 440);
     lv_label_set_long_mode(s_radio_info, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_set_style_text_align(s_radio_info, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(s_radio_info, LV_ALIGN_TOP_MID, 0, 104);
+    lv_obj_align(s_radio_info, LV_ALIGN_TOP_MID, 0, 182);
 
-    s_radio_sw = labeled_switch(s_main, "Radio", false, radio_sw_cb, 40, 144);
-    labeled_switch(s_main, "LED", led_is_enabled(), led_sw_cb, 260, 144);
-
-    s_vol_label = new_label(s_main, LV_SYMBOL_VOLUME_MAX " 50%", &lv_font_montserrat_20, lv_color_white());
-    lv_obj_align(s_vol_label, LV_ALIGN_TOP_LEFT, 40, 192);
+    /* volume: slider verticale a sinistra con la percentuale sotto, visibile solo con audio attivo */
     lv_obj_t *vol = lv_slider_create(s_main);
     lv_slider_set_range(vol, 0, 100);
-    lv_slider_set_value(vol, 50, LV_ANIM_OFF);
-    lv_obj_set_size(vol, 270, 14);
-    lv_obj_align(vol, LV_ALIGN_TOP_LEFT, 170, 198);
+    lv_slider_set_value(vol, audio_get_volume(), LV_ANIM_OFF);
+    lv_obj_set_size(vol, 30, 160);
+    lv_obj_align(vol, LV_ALIGN_TOP_LEFT, 15, 56);
+    s_vol_slider = vol;
     lv_obj_add_event_cb(vol, vol_cb, LV_EVENT_VALUE_CHANGED, NULL);
-
-    const int w = 112, h = 48, y = -14, gap = 5;
-    const char *names[4] = {"Radio", "LED", "Sveglia", LV_SYMBOL_SETTINGS " Impost."};
-    lv_obj_t *targets[4] = {s_page_radio, s_page_led, s_page_alarm, s_page_settings};
-    for (int i = 0; i < 4; i++) {
-        lv_obj_t *b = new_button(s_main, names[i], w, h, targets[i]);
-        lv_obj_set_style_pad_hor(b, 4, 0);
-        lv_obj_align(b, LV_ALIGN_BOTTOM_LEFT, 8 + i * (w + gap), y);
-    }
+    lv_obj_remove_flag(vol, LV_OBJ_FLAG_GESTURE_BUBBLE);   /* trascinare lo slider non cambia pagina */
+    s_vol_label = new_label(s_main, "", &lv_font_montserrat_20, lv_color_white());
+    lv_label_set_text_fmt(s_vol_label, "%d%%", audio_get_volume());
+    lv_obj_set_width(s_vol_label, 60);
+    lv_obj_set_style_text_align(s_vol_label, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(s_vol_label, LV_ALIGN_TOP_LEFT, 0, 220);
 
     lv_timer_create(clock_tick, 1000, NULL);
     clock_tick(NULL);
@@ -209,12 +294,13 @@ static lv_obj_t *color_slider(lv_obj_t *page, const char *name, int32_t max, int
     lv_obj_set_size(sl, 260, 14);
     lv_obj_align(sl, LV_ALIGN_TOP_LEFT, 190, y + 6);
     lv_obj_add_event_cb(sl, color_cb, LV_EVENT_VALUE_CHANGED, NULL);
+    lv_obj_remove_flag(sl, LV_OBJ_FLAG_GESTURE_BUBBLE);   /* trascinare lo slider non cambia pagina */
     return sl;
 }
 
 static void build_led(void)
 {
-    add_back(s_page_led, "LED");
+    add_title(s_page_led, "LED");
     s_preview = lv_obj_create(s_page_led);
     lv_obj_set_size(s_preview, 420, 36);
     lv_obj_align(s_preview, LV_ALIGN_TOP_MID, 0, 70);
@@ -282,7 +368,7 @@ static lv_obj_t *new_list(lv_obj_t *page, const char *title, int x)
     lv_obj_t *t = new_label(page, title, &lv_font_montserrat_20, lv_palette_main(LV_PALETTE_GREY));
     lv_obj_align(t, LV_ALIGN_TOP_LEFT, x, 58);
     lv_obj_t *l = lv_list_create(page);
-    lv_obj_set_size(l, 224, 150);
+    lv_obj_set_size(l, 224, 166);
     lv_obj_align(l, LV_ALIGN_TOP_LEFT, x, 84);
     lv_obj_set_scrollbar_mode(l, LV_SCROLLBAR_MODE_OFF);
     return l;
@@ -290,13 +376,13 @@ static lv_obj_t *new_list(lv_obj_t *page, const char *title, int x)
 
 static void build_radio(void)
 {
-    add_back(s_page_radio, "Radio");
+    add_title(s_page_radio, "Radio");
     s_list_radio = new_list(s_page_radio, "Stazioni", 8);
     s_list_mp3 = new_list(s_page_radio, "File MP3", 248);
 
     lv_obj_t *stop = lv_button_create(s_page_radio);
-    lv_obj_set_size(stop, 110, 48);
-    lv_obj_align(stop, LV_ALIGN_BOTTOM_LEFT, 8, -8);
+    lv_obj_set_size(stop, 104, 40);
+    lv_obj_align(stop, LV_ALIGN_TOP_RIGHT, -8, 6);
     lv_obj_t *sl = lv_label_create(stop);
     lv_label_set_text(sl, LV_SYMBOL_STOP " Stop");
     lv_obj_center(sl);
@@ -318,6 +404,11 @@ void ui_init(void)
     s_page_led = new_page();
     s_page_alarm = new_page();
     s_page_settings = new_page();
+    s_pages[0] = s_main;
+    s_pages[1] = s_page_radio;
+    s_pages[2] = s_page_led;
+    s_pages[3] = s_page_alarm;
+    s_pages[4] = s_page_settings;
 
     build_main();
     build_radio();
@@ -325,6 +416,12 @@ void ui_init(void)
     ui_alarm_build(s_page_alarm);
     ui_settings_build(s_page_settings);
     ui_idle_build();
+
+    /* barra dei richiami e swipe su tutte le pagine (la pagina di inattivita' e quella di sveglia in corso ne sono prive) */
+    for (int i = 0; i < NPAGES; i++) {
+        ui_nav_add(s_pages[i], i);
+        lv_obj_add_event_cb(s_pages[i], gesture_cb, LV_EVENT_GESTURE, NULL);
+    }
 
     lv_screen_load(s_main);
     lvgl_port_unlock();

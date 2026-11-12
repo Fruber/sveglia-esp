@@ -12,6 +12,7 @@
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
 #include "freertos/event_groups.h"
 #include "freertos/queue.h"
 #include "freertos/ringbuf.h"
@@ -157,7 +158,7 @@ static void reader_task(void *arg)
     if (s->is_url) read_http(s); else read_file(s);
     s->eof = true;
     xEventGroupSetBits(s_done, BIT_READER_DONE);
-    vTaskDelete(NULL);
+    vTaskDeleteWithCaps(NULL);   /* i task creati con le capacita' si eliminano cosi' */
 }
 
 /* ---------- decoder ---------- */
@@ -245,7 +246,7 @@ end:
     if (dec) MP3FreeDecoder(dec);
     free(in); free(pcm); free(st);
     xEventGroupSetBits(s_done, BIT_DECODER_DONE);
-    vTaskDelete(NULL);
+    vTaskDeleteWithCaps(NULL);   /* i task creati con le capacita' si eliminano cosi' */
 }
 
 /* ---------- controllo sessioni ---------- */
@@ -276,8 +277,9 @@ static void session_start(const cmd_t *c)
     xEventGroupClearBits(s_done, BIT_READER_DONE | BIT_DECODER_DONE);
     s_sess = s;
     s_state = AUDIO_CONNECTING;
-    xTaskCreate(reader_task, "audio_rd", 10240, s, 5, NULL);
-    xTaskCreate(decoder_task, "audio_dec", 8192, s, 6, NULL);
+    /* gli stack stanno in PSRAM (RAM interna scarsa): questi task non scrivono mai sulla flash interna */
+    xTaskCreateWithCaps(reader_task, "audio_rd", 10240, s, 5, NULL, MALLOC_CAP_SPIRAM);
+    xTaskCreateWithCaps(decoder_task, "audio_dec", 8192, s, 6, NULL, MALLOC_CAP_SPIRAM);
 }
 
 static void control_task(void *arg)

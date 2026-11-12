@@ -9,6 +9,7 @@
 #include "audio.h"
 #include "cJSON.h"
 #include "esp_app_desc.h"
+#include "esp_heap_caps.h"
 #include "esp_image_format.h"
 #include "esp_ota_ops.h"
 #include "esp_system.h"
@@ -358,6 +359,11 @@ static esp_err_t info_get_h(httpd_req_t *req)
     cJSON_AddStringToObject(o, "date", d->date);
     cJSON_AddStringToObject(o, "time", d->time);
     cJSON_AddStringToObject(o, "partition", run ? run->label : "?");
+    /* memoria: utile per controllare dal vivo che la RAM interna regga mentre si usa la radio */
+    cJSON_AddNumberToObject(o, "free_internal", (double)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+    cJSON_AddNumberToObject(o, "min_free_internal", (double)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
+    cJSON_AddNumberToObject(o, "largest_internal", (double)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+    cJSON_AddNumberToObject(o, "free_psram", (double)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
     return send_json(req, o);
 }
 

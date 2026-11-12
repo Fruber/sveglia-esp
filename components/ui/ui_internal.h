@@ -4,7 +4,9 @@
 
 lv_obj_t *ui_new_page(void);   /* pagina nera, non scrollabile, senza scrollbar */
 lv_obj_t *ui_new_label(lv_obj_t *parent, const char *txt, const lv_font_t *font, lv_color_t col);
-void ui_add_back(lv_obj_t *page, const char *title);   /* pulsante Home + titolo */
+void ui_add_title(lv_obj_t *page, const char *title);   /* titolo centrato in alto */
+/* barra dei richiami (Home, Radio, LED, Sveglie, Impostazioni) in basso; `active` = pagina corrente (icona verde) */
+void ui_nav_add(lv_obj_t *page, int active);
 lv_obj_t *ui_main_page(void);
 
 /* pagine delle sveglie: `list_page` e' la pagina raggiunta dal pulsante Sveglia della principale */

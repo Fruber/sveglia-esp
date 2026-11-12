@@ -120,7 +120,7 @@ esp_err_t board_init(void)
     const lvgl_port_display_cfg_t disp_cfg = {
         .io_handle = io,
         .panel_handle = panel,
-        .buffer_size = BOARD_LCD_H_RES * 20,   /* 2 buffer DMA in RAM interna: tenuti piccoli */
+        .buffer_size = BOARD_LCD_H_RES * 40,   /* righe per buffer (x2, RAM interna DMA) */
         .double_buffer = true,
         .hres = BOARD_LCD_H_RES,
         .vres = BOARD_LCD_V_RES,

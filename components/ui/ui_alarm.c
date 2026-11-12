@@ -1,13 +1,14 @@
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
+#include "esp_attr.h"
 #include "alarms.h"
 #include "media.h"
 #include "radios.h"
 #include "ui_internal.h"
 
 static lv_obj_t *s_list_page, *s_edit_page, *s_ring_page;
-static lv_obj_t *s_row_lbl[ALARMS_MAX], *s_row_sw[ALARMS_MAX];
+static lv_obj_t *s_row_time[ALARMS_MAX], *s_row_info[ALARMS_MAX], *s_row_sw[ALARMS_MAX];
 static lv_obj_t *s_roll_h, *s_roll_m, *s_day_btn[7], *s_dd, *s_sw_en, *s_sl_vol, *s_vol_lbl;
 static lv_obj_t *s_edit_title, *s_edit_msg;
 static lv_obj_t *s_ring_time, *s_ring_name, *s_ring_title, *s_ring_snooze_btn, *s_ring_stop_btn;
@@ -20,10 +21,10 @@ typedef struct {
     int radio_idx;
     char file[MEDIA_NAME_MAX];
 } src_t;
-static src_t s_src[1 + RADIOS_MAX + MAX_UI_FILES];
+static EXT_RAM_BSS_ATTR src_t s_src[1 + RADIOS_MAX + MAX_UI_FILES];   /* in PSRAM */
 static int s_nsrc;
-static char s_opts[4096];
-static media_file_t s_ui_files[MAX_UI_FILES];
+static EXT_RAM_BSS_ATTR char s_opts[4096];
+static EXT_RAM_BSS_ATTR media_file_t s_ui_files[MAX_UI_FILES];
 static char s_hours[3 * 24 + 1], s_mins[3 * 60 + 1];
 
 static const char *DAY_ABBR[7] = {"Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"};
@@ -52,9 +53,11 @@ static void refresh_rows(void)
         if (!alarms_get(i, &a)) continue;
         char days[40];
         days_text(a.days, days, sizeof(days));
-        lv_label_set_text_fmt(s_row_lbl[i], "%02d:%02d  %s  %s", a.hour, a.minute, days,
-                              a.name[0] ? a.name : "(nessuna sorgente)");
-        lv_obj_set_style_text_color(s_row_lbl[i], a.enabled ? lv_color_white() : lv_palette_main(LV_PALETTE_GREY), 0);
+        lv_label_set_text_fmt(s_row_time[i], "%02d:%02d", a.hour, a.minute);
+        lv_label_set_text_fmt(s_row_info[i], "%s\n%s", days, a.name[0] ? a.name : "(nessuna sorgente)");
+        lv_color_t col = a.enabled ? lv_color_white() : lv_palette_main(LV_PALETTE_GREY);   /* sveglia spenta: grigio, su nero resta leggibile */
+        lv_obj_set_style_text_color(s_row_time[i], col, 0);
+        lv_obj_set_style_text_color(s_row_info[i], col, 0);
         if (a.enabled) lv_obj_add_state(s_row_sw[i], LV_STATE_CHECKED);
         else lv_obj_remove_state(s_row_sw[i], LV_STATE_CHECKED);
     }
@@ -250,8 +253,8 @@ static void build_edit(void)
     for (int d = 0; d < 7; d++) {
         lv_obj_t *b = lv_button_create(s_edit_page);
         lv_obj_add_flag(b, LV_OBJ_FLAG_CHECKABLE);
-        lv_obj_set_size(b, 33, 38);
-        lv_obj_align(b, LV_ALIGN_TOP_LEFT, 226 + d * 37, 200);
+        lv_obj_set_size(b, 33, 36);
+        lv_obj_align(b, LV_ALIGN_TOP_LEFT, 226 + d * 37, 198);
         lv_obj_t *l = lv_label_create(b);
         lv_label_set_text(l, DAY_INITIAL[d]);
         lv_obj_center(l);
@@ -259,15 +262,17 @@ static void build_edit(void)
     }
 
     s_edit_msg = ui_new_label(s_edit_page, "", &lv_font_montserrat_20, lv_palette_main(LV_PALETTE_RED));
-    lv_obj_align(s_edit_msg, LV_ALIGN_BOTTOM_LEFT, 16, -22);
+    lv_obj_align(s_edit_msg, LV_ALIGN_TOP_LEFT, 16, 238);
 
     lv_obj_t *save = lv_button_create(s_edit_page);
-    lv_obj_set_size(save, 130, 48);
-    lv_obj_align(save, LV_ALIGN_BOTTOM_RIGHT, -8, -8);
+    lv_obj_set_size(save, 120, 44);
+    lv_obj_align(save, LV_ALIGN_TOP_RIGHT, -8, 8);
     lv_obj_t *sl = lv_label_create(save);
     lv_label_set_text(sl, LV_SYMBOL_OK " Salva");
     lv_obj_center(sl);
     lv_obj_add_event_cb(save, save_cb, LV_EVENT_CLICKED, NULL);
+
+    ui_nav_add(s_edit_page, 3);   /* la modifica fa parte delle sveglie: icona verde, ma senza swipe */
 }
 
 /* ---------- sveglia in corso ---------- */
@@ -354,23 +359,46 @@ void ui_alarm_tick(void)
 void ui_alarm_build(lv_obj_t *list_page)
 {
     s_list_page = list_page;
-    ui_add_back(list_page, "Sveglie");
+    ui_add_title(list_page, "Sveglie");
+
+    /* area scorrevole in verticale tra il titolo e la barra dei richiami (la barra delle scorrimento resta nascosta) */
+    lv_obj_t *cont = lv_obj_create(list_page);
+    lv_obj_remove_style_all(cont);
+    lv_obj_set_size(cont, 464, 214);
+    lv_obj_align(cont, LV_ALIGN_TOP_LEFT, 8, 48);
+    lv_obj_add_flag(cont, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(cont, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(cont, LV_SCROLLBAR_MODE_OFF);
 
     for (int i = 0; i < ALARMS_MAX; i++) {
-        lv_obj_t *row = lv_button_create(list_page);
-        lv_obj_set_size(row, 464, 42);
-        lv_obj_align(row, LV_ALIGN_TOP_LEFT, 8, 62 + i * 49);
+        lv_obj_t *row = lv_button_create(cont);
+        lv_obj_set_size(row, 464, 62);
+        lv_obj_align(row, LV_ALIGN_TOP_LEFT, 0, i * 68);
+        /* solo contorno blu, sfondo nero (come i pulsanti della barra) */
+        lv_obj_set_style_bg_color(row, lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_color(row, lv_palette_main(LV_PALETTE_BLUE), 0);
+        lv_obj_set_style_border_width(row, 2, 0);
+        lv_obj_set_style_border_opa(row, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(row, 10, 0);
+        lv_obj_set_style_shadow_width(row, 0, 0);
+        lv_obj_set_style_outline_width(row, 0, 0);
+        lv_obj_set_style_bg_color(row, lv_palette_darken(LV_PALETTE_BLUE, 4), LV_STATE_PRESSED);
         lv_obj_add_event_cb(row, row_click_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
 
-        s_row_lbl[i] = lv_label_create(row);
-        lv_obj_set_width(s_row_lbl[i], 360);
-        lv_label_set_long_mode(s_row_lbl[i], LV_LABEL_LONG_MODE_DOTS);
-        lv_obj_set_style_text_font(s_row_lbl[i], &lv_font_montserrat_20, 0);
-        lv_obj_align(s_row_lbl[i], LV_ALIGN_LEFT_MID, 0, 0);
+        s_row_time[i] = lv_label_create(row);
+        lv_obj_set_style_text_font(s_row_time[i], &lv_font_montserrat_28, 0);
+        lv_obj_align(s_row_time[i], LV_ALIGN_LEFT_MID, 4, 0);
+
+        s_row_info[i] = lv_label_create(row);
+        lv_obj_set_size(s_row_info[i], 250, 48);   /* altezza fissa: 2 righe, il resto e' troncato con "..." */
+        lv_label_set_long_mode(s_row_info[i], LV_LABEL_LONG_MODE_DOTS);
+        lv_obj_set_style_text_font(s_row_info[i], &lv_font_montserrat_20, 0);
+        lv_obj_align(s_row_info[i], LV_ALIGN_LEFT_MID, 100, 0);
 
         s_row_sw[i] = lv_switch_create(row);
         lv_obj_set_size(s_row_sw[i], 58, 30);
-        lv_obj_align(s_row_sw[i], LV_ALIGN_RIGHT_MID, 0, 0);
+        lv_obj_align(s_row_sw[i], LV_ALIGN_RIGHT_MID, -2, 0);
         lv_obj_add_event_cb(s_row_sw[i], row_sw_cb, LV_EVENT_VALUE_CHANGED, (void *)(intptr_t)i);
     }
     lv_obj_add_event_cb(list_page, refresh_rows_cb, LV_EVENT_SCREEN_LOAD_START, NULL);

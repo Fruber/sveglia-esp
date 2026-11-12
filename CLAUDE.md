@@ -23,9 +23,16 @@ Poi: `idf.py set-target esp32s3` (una volta), `idf.py build`, `idf.py -p COM5 fl
 - Qualsiasi chiamata LVGL fuori dal task LVGL va racchiusa in `lvgl_port_lock(0)` / `lvgl_port_unlock()`.
 - L'encoder rotativo è su A=GPIO14, B=GPIO13, pulsante=GPIO21 (definiti in `board.h`; da collegare a LVGL come `lv_indev` encoder). La PSRAM è quad (modulo 16MB/2MB): non usare la modalità octal, che occuperebbe i GPIO 35-37 usati dall'I2S.
 - Le dipendenze del registry sono dichiarate nei `idf_component.yml` dei singoli componenti. `managed_components/`, `build/` e `sdkconfig` non sono versionati; i default stanno in `sdkconfig.defaults` (flash 16MB, PSRAM quad, partizioni custom in `partitions.csv`).
-- Memoria di LVGL: usa il `malloc` di sistema (`CONFIG_LV_USE_CLIB_MALLOC` in `sdkconfig.defaults`), non il pool interno da 64 KB. Con il pool interno la grafica si bloccava (battito dei log fermo, scheda viva in rete) appena si disegnava il testo ingrandito con `transform_scale` della pagina di inattivita'. Con `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096` le allocazioni sopra i 4 KB vanno in PSRAM. I buffer di disegno del display (`board.c`, 20 righe) restano in RAM interna per il DMA.
-- Diagnosi: `ui_idle.c` logga ingresso/uscita dall'inattivita', cambi di luminosita' e attivita' dell'encoder. Il battito periodico (un log di stato ogni 10 s, utile per capire se la grafica e' bloccata) e' stato rimosso: per diagnosticare un blocco conviene rimetterlo. Aprire la seriale con pyserial resetta la scheda; per leggere in modo affidabile salvare su file e riconnettersi se la porta cade.
 - Scelta di progetto: si usa un componente `board` proprio sopra i driver ufficiali Espressif invece del BSP `espp/smartpanlee-sc01-plus` (C++, con molte dipendenze).
+
+## Memoria e prestazioni (misurate sulla scheda)
+
+- La RAM interna e' il vincolo: con i buffer di disegno da 40 righe (2 x 38 KB, `board.c`, DMA in RAM interna) e uno stream attivo il minimo storico scendeva a 1,7 KB. Per questo si e' spostato in PSRAM tutto quello che la tollera. Controllare dal vivo con `GET /api/info` (`free_internal`, `min_free_internal`, `largest_internal`, `free_psram`): a riposo ~67 KB liberi e minimo storico ~40 KB.
+- In PSRAM (`sdkconfig.defaults`): memoria di LVGL (`CONFIG_LV_USE_CLIB_MALLOC`; con il pool interno da 64 KB la grafica si bloccava sul testo ingrandito), buffer WiFi/LWIP (`SPIRAM_TRY_ALLOCATE_WIFI_LWIP`), dati statici di WiFi/lwip e vettori marcati `EXT_RAM_BSS_ATTR` (`SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY`), buffer TLS (`MBEDTLS_EXTERNAL_MEM_ALLOC`), allocazioni sopra 4 KB (`SPIRAM_MALLOC_ALWAYSINTERNAL=4096`) e gli stack dei task audio (`xTaskCreateWithCaps(..., MALLOC_CAP_SPIRAM)`, da terminare con `vTaskDeleteWithCaps(NULL)`). Mai mettere in PSRAM lo stack di task che scrivono su NVS o sulla flash (LVGL, httpd, alarms, esp_timer): crasherebbero.
+- Compilazione `-O2` (`COMPILER_OPTIMIZATION_PERF`), CPU a 240 MHz, flash 80 MHz DIO, PSRAM 40 MHz quad. Con `-O2` va il disegno; l'opzione `-O2` richiede che gli `snprintf` su buffer fissi abbiano lunghezza massima dimostrabile (`-Werror=format-truncation`, vedi `media.c`).
+- Fluidita': il collo di bottiglia e' il disegno di LVGL sulla CPU, non l'invio al display (~3 ms a fotogramma) ne' la dimensione/posizione dei buffer. Un fotogramma costa 40-50 ms senza stream e 55-80 ms con lo stream attivo (decoder e WiFi contendono memoria e cache; separare i core non ha aiutato); la Home pesa di piu' per l'ora ingrandita con `transform_scale`. Per questo il cambio pagina e' secco, senza transizioni. Provate e senza effetto misurabile: ombre del tema, transizione OVER, cache dei cerchi, ottimizzazioni WiFi in IRAM, buffer di disegno in PSRAM (la libreria `esp_lvgl_port` per LVGL 9 non ha il buffer di appoggio `trans_size` e il driver i80 pretende indirizzi e dimensioni allineati alla cache).
+- Idee non provate: flash in QIO (richiede reflash del bootloader via cavo), PSRAM a 80 MHz, cache istruzioni da 32 KB (costa 16 KB di RAM interna), carattere grande generato al posto dell'ora trasformata.
+- Diagnosi: `ui_idle.c` logga ingresso/uscita dall'inattivita', cambi di luminosita' e attivita' dell'encoder; un log periodico di stato (battito) serve a capire se la grafica e' bloccata e conviene rimetterlo per diagnosticare. Aprire la seriale con pyserial resetta la scheda; per leggere in modo affidabile salvare su file e riconnettersi se la porta cade. Per le misure: confrontare sempre stesse condizioni (con/senza stream) e ripetere.
 
 ## Funzioni pianificate
 
@@ -45,7 +52,7 @@ Provisioning con SoftAP (`espressif/network_provisioning`, app "ESP SoftAP Prov"
 
 - Tema scuro con sfondo nero, su tutte le pagine. Niente barre di scorrimento (`LV_SCROLLBAR_MODE_OFF`, pagine non scrollabili).
 - Pagina principale: solo ora, informazioni radio (stazione/stato), abilitazione radio e LED, volume, e i richiami alle altre pagine.
-- Altre pagine: radio, LED, sveglie e impostazioni (inattivita' e luminosita' ridotta); i richiami sono quattro pulsanti nella riga in basso.
+- Pagine: Home, Radio, LED, Sveglie, Impostazioni (inattivita' e luminosita' ridotta). Barra di richiamo in basso su tutte, con icone (Material Icons generate da `tools/gen_icons.py`, A8 colorate con `image_recolor`); quella della pagina corrente e' verde. Swipe a destra/sinistra tra le pagine, con cambio secco (nessuna transizione). La pagina di inattivita' e quella di sveglia in corso non hanno barra ne' swipe; la modifica di una sveglia ha la barra ma non lo swipe.
 
 ## Da verificare su hardware
 

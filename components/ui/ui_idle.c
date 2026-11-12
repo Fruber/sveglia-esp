@@ -1,3 +1,4 @@
+#include <math.h>
 #include <stdio.h>
 #include <time.h>
 #include "alarms.h"
@@ -14,7 +15,11 @@
 static const char *TAG = "idle";
 static lv_obj_t *s_idle_page, *s_time, *s_date, *s_next;
 static uint32_t s_enter_tick;
-static int s_last_bl = -1;
+static int s_last_bl = -1;     /* luminosita' obiettivo */
+static int s_cur_bl = 100;     /* luminosita' effettiva in questo momento */
+static float s_fade_from, s_fade_to;
+
+#define DIM_FADE_MS 2000       /* durata della discesa di luminosita' */
 static int s_div;
 
 static const char *DAYS[] = {"Domenica", "Lunedi'", "Martedi'", "Mercoledi'", "Giovedi'", "Venerdi'", "Sabato"};
@@ -66,6 +71,40 @@ static void refresh_labels(void)
         lv_label_set_text_fmt(s_next, LV_SYMBOL_BELL " %s %02d:%02d", day, tw.tm_hour, tw.tm_min);
     } else {
         lv_label_set_text(s_next, "Nessuna sveglia attiva");
+    }
+}
+
+static void set_bl(int pct)
+{
+    s_cur_bl = pct;
+    board_set_backlight((uint8_t)pct);
+}
+
+/* l'occhio percepisce la luminosita' in modo logaritmico: si interpola in modo esponenziale, cosi' la discesa appare uniforme */
+static void fade_anim_cb(void *var, int32_t v)
+{
+    float t = v / 1000.0f;
+    int p = (int)(s_fade_from * powf(s_fade_to / s_fade_from, t) + 0.5f);
+    if (p != s_cur_bl) set_bl(p);
+}
+
+/* verso il basso: dissolvenza di DIM_FADE_MS; verso l'alto (risveglio) e' immediato */
+static void backlight_to(int target)
+{
+    lv_anim_delete(&s_fade_from, fade_anim_cb);   /* ferma una dissolvenza in corso */
+    if (target >= 1 && target < s_cur_bl) {
+        s_fade_from = (float)s_cur_bl;
+        s_fade_to = (float)target;
+        lv_anim_t a;
+        lv_anim_init(&a);
+        lv_anim_set_var(&a, &s_fade_from);
+        lv_anim_set_exec_cb(&a, fade_anim_cb);
+        lv_anim_set_values(&a, 0, 1000);
+        lv_anim_set_duration(&a, DIM_FADE_MS);
+        lv_anim_set_path_cb(&a, lv_anim_path_linear);
+        lv_anim_start(&a);
+    } else {
+        set_bl(target);
     }
 }
 
@@ -121,7 +160,7 @@ static void idle_timer_cb(lv_timer_t *t)
     int want = (on_idle && in_dim_window(&s)) ? s.dim_level : 100;
     if (want != s_last_bl) {
         ESP_LOGI(TAG, "luminosita' %d%% -> %d%%", s_last_bl, want);
-        board_set_backlight((uint8_t)want);
+        backlight_to(want);
         s_last_bl = want;
     }
 }
