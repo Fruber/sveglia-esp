@@ -95,30 +95,39 @@ static void open_edit(int idx)
     lv_slider_set_value(s_sl_vol, a.volume, LV_ANIM_OFF);
     lv_label_set_text_fmt(s_vol_lbl, "%d%%", a.volume);
 
-    /* menu sorgenti: prima quella gia' salvata (se c'e'), poi le radio, poi i file */
+    /* menu sorgenti: prima gli MP3, poi le radio; la sorgente salvata e' selezionata, e se non esiste piu' compare in testa */
     size_t pos = 0;
     s_nsrc = 0;
     s_opts[0] = 0;
-    if (a.name[0]) {
+    int nf = media_list(s_ui_files, MAX_UI_FILES);
+    int nr = radios_count();
+    radio_t r;
+    int sel = -1;
+    for (int i = 0; i < nf && sel < 0; i++) {
+        if (a.source == ALARM_SRC_FILE && strcmp(a.name, s_ui_files[i].name) == 0) sel = i;
+    }
+    for (int i = 0; i < nr && sel < 0; i++) {
+        if (a.source == ALARM_SRC_RADIO && radios_get(i, &r) && strcmp(a.name, r.name) == 0) sel = nf + i;
+    }
+    bool orphan = a.name[0] && sel < 0;
+    if (orphan) {
         s_src[s_nsrc++] = (src_t){.type = -1};
         add_opt(&pos, a.source == ALARM_SRC_RADIO ? "Radio" : "MP3", a.name);
     }
-    radio_t r;
-    for (int i = 0, n = radios_count(); i < n; i++) {
-        if (!radios_get(i, &r)) continue;
-        s_src[s_nsrc++] = (src_t){.type = 0, .radio_idx = i};
-        add_opt(&pos, "Radio", r.name);
-    }
-    int nf = media_list(s_ui_files, MAX_UI_FILES);
     for (int i = 0; i < nf; i++) {
         src_t s = {.type = 1, .radio_idx = -1};
         strlcpy(s.file, s_ui_files[i].name, sizeof(s.file));
         s_src[s_nsrc++] = s;
         add_opt(&pos, "MP3", s_ui_files[i].name);
     }
+    for (int i = 0; i < nr; i++) {
+        if (!radios_get(i, &r)) continue;
+        s_src[s_nsrc++] = (src_t){.type = 0, .radio_idx = i};
+        add_opt(&pos, "Radio", r.name);
+    }
     if (s_nsrc == 0) add_opt(&pos, "Nessuna", "sorgente disponibile");
     lv_dropdown_set_options(s_dd, s_opts);
-    lv_dropdown_set_selected(s_dd, 0);
+    lv_dropdown_set_selected(s_dd, orphan ? 0 : (sel >= 0 ? sel : 0));
 
     lv_screen_load(s_edit_page);
 }

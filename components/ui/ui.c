@@ -16,11 +16,10 @@
 static lv_obj_t *s_main, *s_page_radio, *s_page_led, *s_page_alarm, *s_page_settings;
 static lv_obj_t *s_time, *s_date, *s_wifi, *s_radio_info, *s_vol_label, *s_vol_slider;
 static lv_obj_t *s_sl_h, *s_sl_s, *s_sl_v, *s_preview;
-static lv_obj_t *s_radio_icon, *s_led_icon, *s_list_radio, *s_list_mp3;
+static lv_obj_t *s_radio_icon, *s_led_icon, *s_list_radio;
+static lv_obj_t *s_rvol_slider, *s_rvol_label;   /* volume della pagina Radio */
 static char s_now_name[48];            /* nome di cio' che e' in riproduzione */
 static int s_sel_radio;                /* stazione scelta (usata dall'interruttore Radio) */
-static EXT_RAM_BSS_ATTR media_file_t s_files[MEDIA_MAX_FILES];   /* in PSRAM */
-static int s_nfiles;
 
 static const char *DAYS[] = {"Domenica", "Lunedi'", "Martedi'", "Mercoledi'", "Giovedi'", "Venerdi'", "Sabato"};
 static const char *MONTHS[] = {"gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"};
@@ -174,11 +173,40 @@ static void led_icon_cb(lv_event_t *e)
     update_icons();
 }
 
+static void sync_volume(void)
+{
+    int v = audio_get_volume();
+    lv_slider_set_value(s_vol_slider, v, LV_ANIM_OFF);
+    lv_label_set_text_fmt(s_vol_label, "%d%%", v);
+    lv_slider_set_value(s_rvol_slider, v, LV_ANIM_OFF);
+    lv_label_set_text_fmt(s_rvol_label, "%d%%", v);
+}
+
 static void vol_cb(lv_event_t *e)
 {
     int v = (int)lv_slider_get_value(lv_event_get_target_obj(e));
     lv_label_set_text_fmt(s_vol_label, "%d%%", v);
+    lv_label_set_text_fmt(s_rvol_label, "%d%%", v);
     audio_set_volume(v);
+}
+
+/* slider verticale a sinistra con la percentuale sotto (stessa posizione su Home e Radio) */
+static void make_volume(lv_obj_t *page, lv_obj_t **slider, lv_obj_t **label)
+{
+    lv_obj_t *vol = lv_slider_create(page);
+    lv_slider_set_range(vol, 0, 100);
+    lv_slider_set_value(vol, audio_get_volume(), LV_ANIM_OFF);
+    lv_obj_set_size(vol, 30, 140);
+    lv_obj_align(vol, LV_ALIGN_TOP_LEFT, 15, 78);
+    lv_obj_add_event_cb(vol, vol_cb, LV_EVENT_VALUE_CHANGED, NULL);
+    lv_obj_remove_flag(vol, LV_OBJ_FLAG_GESTURE_BUBBLE);   /* trascinare lo slider non cambia pagina */
+    lv_obj_t *l = new_label(page, "", &lv_font_montserrat_20, lv_color_white());
+    lv_label_set_text_fmt(l, "%d%%", audio_get_volume());
+    lv_obj_set_width(l, 60);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(l, LV_ALIGN_TOP_LEFT, 0, 228);
+    *slider = vol;
+    *label = l;
 }
 
 static void clock_tick(lv_timer_t *t)
@@ -256,20 +284,8 @@ static void build_main(void)
     lv_obj_set_style_text_align(s_radio_info, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(s_radio_info, LV_ALIGN_TOP_MID, 0, 182);
 
-    /* volume: slider verticale a sinistra con la percentuale sotto, visibile solo con audio attivo */
-    lv_obj_t *vol = lv_slider_create(s_main);
-    lv_slider_set_range(vol, 0, 100);
-    lv_slider_set_value(vol, audio_get_volume(), LV_ANIM_OFF);
-    lv_obj_set_size(vol, 30, 160);
-    lv_obj_align(vol, LV_ALIGN_TOP_LEFT, 15, 56);
-    s_vol_slider = vol;
-    lv_obj_add_event_cb(vol, vol_cb, LV_EVENT_VALUE_CHANGED, NULL);
-    lv_obj_remove_flag(vol, LV_OBJ_FLAG_GESTURE_BUBBLE);   /* trascinare lo slider non cambia pagina */
-    s_vol_label = new_label(s_main, "", &lv_font_montserrat_20, lv_color_white());
-    lv_label_set_text_fmt(s_vol_label, "%d%%", audio_get_volume());
-    lv_obj_set_width(s_vol_label, 60);
-    lv_obj_set_style_text_align(s_vol_label, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(s_vol_label, LV_ALIGN_TOP_LEFT, 0, 220);
+    /* volume: visibile solo con audio attivo */
+    make_volume(s_main, &s_vol_slider, &s_vol_label);
 
     lv_timer_create(clock_tick, 1000, NULL);
     clock_tick(NULL);
@@ -327,22 +343,12 @@ static void play_radio_cb(lv_event_t *e)
     audio_play_url(r.url);
 }
 
-static void play_file_cb(lv_event_t *e)
-{
-    int i = (int)(intptr_t)lv_event_get_user_data(e);
-    if (i < 0 || i >= s_nfiles) return;
-    char path[MEDIA_NAME_MAX + sizeof(MEDIA_DIR) + 2];
-    media_path(s_files[i].name, path, sizeof(path));
-    strlcpy(s_now_name, s_files[i].name, sizeof(s_now_name));
-    audio_play_file(path);
-}
-
 static void stop_cb(lv_event_t *e)
 {
     audio_stop();
 }
 
-/* ricostruisce le liste ogni volta che la pagina viene mostrata (web e SD possono averle cambiate) */
+/* ricostruisce la lista ogni volta che la pagina viene mostrata (il web puo' averla cambiata) */
 static void refresh_lists_cb(lv_event_t *e)
 {
     lv_obj_clean(s_list_radio);
@@ -353,32 +359,24 @@ static void refresh_lists_cb(lv_event_t *e)
         lv_obj_add_event_cb(b, play_radio_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
     }
     if (radios_count() == 0) lv_list_add_text(s_list_radio, "Nessuna stazione");
-
-    lv_obj_clean(s_list_mp3);
-    s_nfiles = media_list(s_files, MEDIA_MAX_FILES);
-    for (int i = 0; i < s_nfiles; i++) {
-        lv_obj_t *b = lv_list_add_button(s_list_mp3, LV_SYMBOL_FILE, s_files[i].name);
-        lv_obj_add_event_cb(b, play_file_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
-    }
-    if (s_nfiles == 0) lv_list_add_text(s_list_mp3, "Nessun file in /mp3");
 }
 
-static lv_obj_t *new_list(lv_obj_t *page, const char *title, int x)
+static void sync_volume_cb(lv_event_t *e)
 {
-    lv_obj_t *t = new_label(page, title, &lv_font_montserrat_20, lv_palette_main(LV_PALETTE_GREY));
-    lv_obj_align(t, LV_ALIGN_TOP_LEFT, x, 58);
-    lv_obj_t *l = lv_list_create(page);
-    lv_obj_set_size(l, 224, 166);
-    lv_obj_align(l, LV_ALIGN_TOP_LEFT, x, 84);
-    lv_obj_set_scrollbar_mode(l, LV_SCROLLBAR_MODE_OFF);
-    return l;
+    sync_volume();
 }
 
 static void build_radio(void)
 {
     add_title(s_page_radio, "Radio");
-    s_list_radio = new_list(s_page_radio, "Stazioni", 8);
-    s_list_mp3 = new_list(s_page_radio, "File MP3", 248);
+    lv_obj_t *t = new_label(s_page_radio, "Stazioni", &lv_font_montserrat_20, lv_palette_main(LV_PALETTE_GREY));
+    lv_obj_align(t, LV_ALIGN_TOP_LEFT, 70, 58);
+    s_list_radio = lv_list_create(s_page_radio);
+    lv_obj_set_size(s_list_radio, 392, 166);
+    lv_obj_align(s_list_radio, LV_ALIGN_TOP_LEFT, 70, 84);
+    lv_obj_set_scrollbar_mode(s_list_radio, LV_SCROLLBAR_MODE_OFF);
+
+    make_volume(s_page_radio, &s_rvol_slider, &s_rvol_label);
 
     lv_obj_t *stop = lv_button_create(s_page_radio);
     lv_obj_set_size(stop, 104, 40);
@@ -389,6 +387,8 @@ static void build_radio(void)
     lv_obj_add_event_cb(stop, stop_cb, LV_EVENT_CLICKED, NULL);
 
     lv_obj_add_event_cb(s_page_radio, refresh_lists_cb, LV_EVENT_SCREEN_LOAD_START, NULL);
+    lv_obj_add_event_cb(s_page_radio, sync_volume_cb, LV_EVENT_SCREEN_LOAD_START, NULL);
+    lv_obj_add_event_cb(s_main, sync_volume_cb, LV_EVENT_SCREEN_LOAD_START, NULL);
 }
 
 void ui_init(void)
