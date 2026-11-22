@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 590" width="680" height="590" role="img">
+<title>Schema di collegamento delle periferiche</title>
+<desc>Connettore Extended IO (J5) della WT32-SC01-PLUS collegato a LED WS2812B, sensore BME280 ed encoder; connettore altoparlante J4; alimentazione 3,3 V del sensore da J3 pin 2.</desc>
+<rect width="680" height="590" fill="#FFFFFF"/>
+<text x="40" y="30" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#2C2C2A" text-anchor="start" dominant-baseline="central">Extended IO (J5)</text>
+<rect x="40" y="50" width="130" height="28" rx="4" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
+<text x="52" y="64" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#2C2C2A" text-anchor="start" dominant-baseline="central">1 · +5V</text>
+<rect x="40" y="86" width="130" height="28" rx="4" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
+<text x="52" y="100" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#2C2C2A" text-anchor="start" dominant-baseline="central">2 · GND</text>
+<rect x="40" y="122" width="130" height="28" rx="4" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
+<text x="52" y="136" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#2C2C2A" text-anchor="start" dominant-baseline="central">3 · IO10</text>
+<rect x="40" y="158" width="130" height="28" rx="4" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
+<text x="52" y="172" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#2C2C2A" text-anchor="start" dominant-baseline="central">4 · IO11</text>
+<rect x="40" y="194" width="130" height="28" rx="4" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
+<text x="52" y="208" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#2C2C2A" text-anchor="start" dominant-baseline="central">5 · IO12</text>
+<rect x="40" y="230" width="130" height="28" rx="4" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
+<text x="52" y="244" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#2C2C2A" text-anchor="start" dominant-baseline="central">6 · IO13</text>
+<rect x="40" y="266" width="130" height="28" rx="4" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
+<text x="52" y="280" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#2C2C2A" text-anchor="start" dominant-baseline="central">7 · IO14</text>
+<rect x="40" y="302" width="130" height="28" rx="4" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
+<text x="52" y="316" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#2C2C2A" text-anchor="start" dominant-baseline="central">8 · IO21</text>
+<text x="40" y="466" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#2C2C2A" text-anchor="start" dominant-baseline="central">Speaker (J4)</text>
+<rect x="40" y="478" width="130" height="28" rx="4" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
+<text x="52" y="492" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#2C2C2A" text-anchor="start" dominant-baseline="central">1 · SPK+</text>
+<rect x="40" y="514" width="130" height="28" rx="4" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
+<text x="52" y="528" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#2C2C2A" text-anchor="start" dominant-baseline="central">2 · SPK-</text>
+<path d="M170 64H450" fill="none" stroke="#E24B4A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M170 100H450" fill="none" stroke="#888780" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M170 136H450" fill="none" stroke="#378ADD" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M170 172H450" fill="none" stroke="#378ADD" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M170 208H450" fill="none" stroke="#378ADD" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M170 244H380V340H450" fill="none" stroke="#378ADD" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M170 280H345V370H450" fill="none" stroke="#378ADD" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M170 316H310V400H450" fill="none" stroke="#378ADD" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M170 492H450" fill="none" stroke="#BA7517" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M170 528H450" fill="none" stroke="#BA7517" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="450" y="46" width="200" height="106" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="640" y="64" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#04342C" text-anchor="end" dominant-baseline="central">LED WS2812B</text>
+<text x="462" y="64" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#085041" text-anchor="start" dominant-baseline="central">+5V</text>
+<text x="462" y="100" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#085041" text-anchor="start" dominant-baseline="central">GND</text>
+<text x="462" y="136" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#085041" text-anchor="start" dominant-baseline="central">DIN</text>
+<rect x="450" y="160" width="200" height="136" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="640" y="172" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#04342C" text-anchor="end" dominant-baseline="central">GY-BME280</text>
+<text x="462" y="172" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#085041" text-anchor="start" dominant-baseline="central">SDA</text>
+<text x="462" y="208" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#085041" text-anchor="start" dominant-baseline="central">SCL</text>
+<text x="462" y="244" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#085041" text-anchor="start" dominant-baseline="central">VCC ← J3 pin 2 (+3,3 V)</text>
+<text x="462" y="280" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#085041" text-anchor="start" dominant-baseline="central">GND ← J5 pin 2</text>
+<rect x="450" y="322" width="200" height="124" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="640" y="340" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#04342C" text-anchor="end" dominant-baseline="central">Encoder</text>
+<text x="462" y="340" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#085041" text-anchor="start" dominant-baseline="central">A</text>
+<text x="462" y="370" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#085041" text-anchor="start" dominant-baseline="central">B</text>
+<text x="462" y="400" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#085041" text-anchor="start" dominant-baseline="central">SW (pulsante)</text>
+<text x="462" y="430" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#085041" text-anchor="start" dominant-baseline="central">C comune ← J5 pin 2</text>
+<rect x="450" y="474" width="200" height="76" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="640" y="492" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#04342C" text-anchor="end" dominant-baseline="central">Speaker 4 Ω</text>
+<text x="462" y="492" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#085041" text-anchor="start" dominant-baseline="central">+</text>
+<text x="462" y="528" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#085041" text-anchor="start" dominant-baseline="central">-</text>
+</svg>

@@ -1,20 +1,25 @@
 #include "ui.h"
 #include "ui_internal.h"
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include "esp_attr.h"
 #include "audio.h"
+#include "bme280.h"
 #include "board.h"
 #include "esp_lvgl_port.h"
 #include "icons.h"
+#include "icons_env.h"
 #include "led.h"
 #include "lvgl.h"
 #include "media.h"
 #include "net.h"
 #include "radios.h"
 
-static lv_obj_t *s_main, *s_page_radio, *s_page_led, *s_page_alarm, *s_page_settings;
-static lv_obj_t *s_time, *s_date, *s_wifi, *s_radio_info, *s_vol_label, *s_vol_slider;
+static lv_obj_t *s_main, *s_page_radio, *s_page_led, *s_page_alarm, *s_page_timer, *s_page_settings;
+static lv_obj_t *s_timer_lbl;   /* conteggi attivi, sotto la riga della stazione */
+static lv_obj_t *s_env, *s_env_val[3], *s_time, *s_date, *s_wifi, *s_radio_info, *s_vol_label, *s_vol_slider;
 static lv_obj_t *s_sl_h, *s_sl_s, *s_sl_v, *s_preview;
 static lv_obj_t *s_radio_icon, *s_led_icon, *s_list_radio;
 static lv_obj_t *s_rvol_slider, *s_rvol_label;   /* volume della pagina Radio */
@@ -49,10 +54,10 @@ static lv_obj_t *new_label(lv_obj_t *parent, const char *txt, const lv_font_t *f
 
 /* ---------- navigazione: barra dei richiami e swipe ---------- */
 
-#define NPAGES 5
-static lv_obj_t *s_pages[NPAGES];   /* Home, Radio, LED, Sveglie, Impostazioni: ordine della barra e dello swipe */
+#define NPAGES 6
+static lv_obj_t *s_pages[NPAGES];   /* Home, Radio, LED, Sveglie, Timer, Impostazioni: ordine della barra e dello swipe */
 static const lv_image_dsc_t *NAV_ICONS[NPAGES] = {&icon_home_40, &icon_radio_40, &icon_lightbulb_40, &icon_alarm_40,
-                                                  &icon_settings_40};
+                                                  &icon_timer_40, &icon_settings_40};
 
 static int page_index(lv_obj_t *scr)
 {
@@ -89,7 +94,7 @@ static void gesture_cb(lv_event_t *e)
 
 void ui_nav_add(lv_obj_t *page, int active)
 {
-    const int w = 88, h = 48, gap = 6;
+    const int w = 72, h = 48, gap = 6;
     for (int i = 0; i < NPAGES; i++) {
         lv_obj_t *b = lv_button_create(page);
         lv_obj_set_size(b, w, h);
@@ -209,31 +214,62 @@ static void make_volume(lv_obj_t *page, lv_obj_t **slider, lv_obj_t **label)
     *label = l;
 }
 
+/* aggiorna il testo solo se cambia: lv_label_set_text invalida sempre l'area, e ogni ridisegno costa CPU (e disturba l'audio) */
+static void set_text_if_changed(lv_obj_t *label, const char *text)
+{
+    if (strcmp(lv_label_get_text(label), text) != 0) lv_label_set_text(label, text);
+}
+
 static void clock_tick(lv_timer_t *t)
 {
+    char buf[64];
     if (net_time_valid()) {
         time_t now = time(NULL);
         struct tm tm;
         localtime_r(&now, &tm);
-        lv_label_set_text_fmt(s_time, "%02d:%02d", tm.tm_hour, tm.tm_min);
-        lv_label_set_text_fmt(s_date, "%s %d %s %d", DAYS[tm.tm_wday], tm.tm_mday, MONTHS[tm.tm_mon], tm.tm_year + 1900);
+        snprintf(buf, sizeof(buf), "%02d:%02d", tm.tm_hour, tm.tm_min);
+        set_text_if_changed(s_time, buf);
+        snprintf(buf, sizeof(buf), "%s %d %s %d", DAYS[tm.tm_wday], tm.tm_mday, MONTHS[tm.tm_mon], tm.tm_year + 1900);
+        set_text_if_changed(s_date, buf);
     } else {
-        lv_label_set_text(s_time, "--:--");
+        set_text_if_changed(s_time, "--:--");
         if (net_prov_active()) {
-            lv_label_set_text_fmt(s_date, "WiFi: %s  PoP %s", net_prov_service_name(), net_prov_pop());
+            snprintf(buf, sizeof(buf), "WiFi: %s  PoP %s", net_prov_service_name(), net_prov_pop());
+            set_text_if_changed(s_date, buf);
         } else {
-            lv_label_set_text(s_date, net_is_connected() ? "sincronizzazione ora..." : "ora non disponibile");
+            set_text_if_changed(s_date, net_is_connected() ? "sincronizzazione ora..." : "ora non disponibile");
         }
+    }
+    float te, hu, pr;
+    if (bme280_get(&te, &hu, &pr)) {
+        /* il printf di LVGL non supporta %f: si stampano interi (decimi di grado) */
+        int t10 = (int)(te * 10 + (te < 0 ? -0.5f : 0.5f));
+        snprintf(buf, sizeof(buf), "%s%d.%d", t10 < 0 ? "-" : "", abs(t10) / 10, abs(t10) % 10);
+        set_text_if_changed(s_env_val[0], buf);
+        snprintf(buf, sizeof(buf), "%d", (int)(hu + 0.5f));
+        set_text_if_changed(s_env_val[1], buf);
+        snprintf(buf, sizeof(buf), "%d", (int)(pr + 0.5f));
+        set_text_if_changed(s_env_val[2], buf);
+        lv_obj_remove_flag(s_env, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(s_env, LV_OBJ_FLAG_HIDDEN);
     }
     /* il nome si vede solo durante la riproduzione (niente "Audio fermo") */
     if (audio_get_state() == AUDIO_PLAYING) {
-        lv_label_set_text_fmt(s_radio_info, LV_SYMBOL_AUDIO " %s", s_now_name);
+        snprintf(buf, sizeof(buf), LV_SYMBOL_AUDIO " %.40s", s_now_name);
+        set_text_if_changed(s_radio_info, buf);
         lv_obj_remove_flag(s_radio_info, LV_OBJ_FLAG_HIDDEN);
     } else {
         lv_obj_add_flag(s_radio_info, LV_OBJ_FLAG_HIDDEN);
     }
+    if (ui_timer_summary(buf, sizeof(buf))) {
+        set_text_if_changed(s_timer_lbl, buf);
+        lv_obj_remove_flag(s_timer_lbl, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(s_timer_lbl, LV_OBJ_FLAG_HIDDEN);
+    }
     update_icons();
-    lv_label_set_text(s_wifi, net_is_connected() ? LV_SYMBOL_WIFI : LV_SYMBOL_WARNING);
+    set_text_if_changed(s_wifi, net_is_connected() ? LV_SYMBOL_WIFI : LV_SYMBOL_WARNING);
     ui_alarm_tick();
 }
 
@@ -273,6 +309,43 @@ static void build_main(void)
     lv_obj_set_style_transform_scale(s_time, 512, 0);
     lv_obj_align(s_time, LV_ALIGN_TOP_MID, 0, 64);
 
+    /* sensore: tre righe "icona + valore" (temperatura, umidita', pressione) centrate a destra dell'ora */
+    s_env = lv_obj_create(s_main);
+    lv_obj_remove_style_all(s_env);
+    lv_obj_set_size(s_env, 90, 180);
+    lv_obj_align(s_env, LV_ALIGN_TOP_RIGHT, 0, 80);
+    lv_obj_remove_flag(s_env, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_flex_flow(s_env, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(s_env, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(s_env, 10, 0);
+    static const lv_image_dsc_t *const env_icons[3] = {&icon_temp_28, &icon_hum_28, &icon_press_28};
+    static const char *const env_units[3] = {"C", "%", "hPa"};
+    for (int i = 0; i < 3; i++) {
+        /* un blocco per misura: sopra icona e unita' di misura, sotto il valore */
+        lv_obj_t *blk = lv_obj_create(s_env);
+        lv_obj_remove_style_all(blk);
+        lv_obj_set_size(blk, 84, LV_SIZE_CONTENT);
+        lv_obj_remove_flag(blk, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_flex_flow(blk, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_flex_align(blk, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_t *row = lv_obj_create(blk);
+        lv_obj_remove_style_all(row);
+        lv_obj_set_size(row, LV_PCT(100), LV_SIZE_CONTENT);   /* icona e unita' a sinistra nel blocco */
+        lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(row, 4, 0);
+        lv_obj_t *img = lv_image_create(row);
+        lv_image_set_src(img, env_icons[i]);
+        lv_obj_set_style_image_recolor_opa(img, LV_OPA_COVER, 0);
+        lv_obj_set_style_image_recolor(img, lv_palette_main(LV_PALETTE_LIGHT_BLUE), 0);
+        new_label(row, env_units[i], &lv_font_montserrat_14, lv_palette_main(LV_PALETTE_GREY));
+        s_env_val[i] = new_label(blk, "", &lv_font_montserrat_20, lv_color_white());
+        lv_obj_set_width(s_env_val[i], LV_PCT(100));
+        lv_obj_set_style_text_align(s_env_val[i], LV_TEXT_ALIGN_CENTER, 0);   /* valore centrato */
+    }
+    lv_obj_add_flag(s_env, LV_OBJ_FLAG_HIDDEN);
+
     s_date = new_label(s_main, "", &lv_font_montserrat_20, lv_palette_main(LV_PALETTE_GREY));
     lv_obj_set_width(s_date, 440);
     lv_obj_set_style_text_align(s_date, LV_TEXT_ALIGN_CENTER, 0);
@@ -283,6 +356,13 @@ static void build_main(void)
     lv_label_set_long_mode(s_radio_info, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_set_style_text_align(s_radio_info, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(s_radio_info, LV_ALIGN_TOP_MID, 0, 182);
+
+    /* cronometro / conto alla rovescia attivi: sotto la riga della stazione */
+    s_timer_lbl = new_label(s_main, "", &lv_font_montserrat_20, lv_palette_main(LV_PALETTE_AMBER));
+    lv_obj_set_width(s_timer_lbl, 300);
+    lv_obj_set_style_text_align(s_timer_lbl, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(s_timer_lbl, LV_ALIGN_TOP_MID, 0, 214);
+    lv_obj_add_flag(s_timer_lbl, LV_OBJ_FLAG_HIDDEN);
 
     /* volume: visibile solo con audio attivo */
     make_volume(s_main, &s_vol_slider, &s_vol_label);
@@ -403,17 +483,20 @@ void ui_init(void)
     s_page_radio = new_page();
     s_page_led = new_page();
     s_page_alarm = new_page();
+    s_page_timer = new_page();
     s_page_settings = new_page();
     s_pages[0] = s_main;
     s_pages[1] = s_page_radio;
     s_pages[2] = s_page_led;
     s_pages[3] = s_page_alarm;
-    s_pages[4] = s_page_settings;
+    s_pages[4] = s_page_timer;
+    s_pages[5] = s_page_settings;
 
     build_main();
     build_radio();
     build_led();
     ui_alarm_build(s_page_alarm);
+    ui_timer_build(s_page_timer);
     ui_settings_build(s_page_settings);
     ui_idle_build();
 

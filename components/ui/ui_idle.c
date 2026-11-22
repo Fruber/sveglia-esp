@@ -1,7 +1,9 @@
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <time.h>
 #include "alarms.h"
+#include "bme280.h"
 #include "esp_log.h"
 #include "board.h"
 #include "net.h"
@@ -13,7 +15,7 @@
  * La luminosita' ridotta vale solo qui e solo nella finestra oraria impostata, altrimenti 100%. */
 
 static const char *TAG = "idle";
-static lv_obj_t *s_idle_page, *s_time, *s_date, *s_next;
+static lv_obj_t *s_timer_lbl, *s_idle_page, *s_env, *s_time, *s_date, *s_next;
 static uint32_t s_enter_tick;
 static int s_last_bl = -1;     /* luminosita' obiettivo */
 static int s_cur_bl = 100;     /* luminosita' effettiva in questo momento */
@@ -41,6 +43,23 @@ static bool in_dim_window(const settings_t *s)
 
 static void refresh_labels(void)
 {
+    {
+        char tb[48];
+        if (ui_timer_summary(tb, sizeof(tb))) {
+            lv_label_set_text(s_timer_lbl, tb);
+            lv_obj_remove_flag(s_timer_lbl, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(s_timer_lbl, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+    float te, hu, pr;
+    if (bme280_get(&te, &hu, &pr)) {
+        int t10 = (int)(te * 10 + (te < 0 ? -0.5f : 0.5f));   /* il printf di LVGL non supporta %f */
+        lv_label_set_text_fmt(s_env, "%s%d.%d C   %d %%   %d hPa", t10 < 0 ? "-" : "", abs(t10) / 10, abs(t10) % 10,
+                              (int)(hu + 0.5f), (int)(pr + 0.5f));
+    } else {
+        lv_label_set_text(s_env, "");
+    }
     if (!net_time_valid()) {
         lv_label_set_text(s_time, "--:--");
         lv_label_set_text(s_date, "");
@@ -178,13 +197,22 @@ void ui_idle_build(void)
     lv_obj_set_style_transform_pivot_x(s_time, 120, 0);
     lv_obj_set_style_transform_pivot_y(s_time, 28, 0);
     lv_obj_set_style_transform_scale(s_time, 768, 0);   /* 256 = 1x */
-    lv_obj_align(s_time, LV_ALIGN_CENTER, 0, -50);
+    lv_obj_align(s_time, LV_ALIGN_CENTER, 0, -26);
+
+    /* temperatura, umidita' e pressione in piccolo in alto */
+    s_env = ui_new_label(s_idle_page, "", &lv_font_montserrat_28, lv_palette_darken(LV_PALETTE_GREY, 1));
+    lv_obj_align(s_env, LV_ALIGN_TOP_MID, 0, 26);
 
     s_date = ui_new_label(s_idle_page, "", &lv_font_montserrat_28, lv_palette_main(LV_PALETTE_GREY));
     lv_obj_align(s_date, LV_ALIGN_CENTER, 0, 66);
 
+    /* cronometro / conto alla rovescia attivi: sotto la data */
+    s_timer_lbl = ui_new_label(s_idle_page, "", &lv_font_montserrat_28, lv_palette_main(LV_PALETTE_AMBER));
+    lv_obj_align(s_timer_lbl, LV_ALIGN_CENTER, 0, 104);
+    lv_obj_add_flag(s_timer_lbl, LV_OBJ_FLAG_HIDDEN);
+
     s_next = ui_new_label(s_idle_page, "", &lv_font_montserrat_20, lv_palette_darken(LV_PALETTE_GREY, 1));
-    lv_obj_align(s_next, LV_ALIGN_BOTTOM_MID, 0, -16);
+    lv_obj_align(s_next, LV_ALIGN_BOTTOM_MID, 0, -6);
 
     lv_timer_create(idle_timer_cb, 200, NULL);
 }

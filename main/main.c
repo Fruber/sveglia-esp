@@ -1,5 +1,6 @@
 #include "alarms.h"
 #include "audio.h"
+#include "bme280.h"
 #include "board.h"
 #include "driver/gpio.h"
 #include "esp_ota_ops.h"
@@ -68,6 +69,7 @@ void app_main(void)
     board_init();
     net_init();   /* inizializza anche NVS */
     led_init();
+    bme280_init();    /* non fatale se il sensore manca */
     sdcard_mount();   /* non fatale se la scheda manca */
     media_init();     /* crea /sdcard/mp3 se serve */
     radios_init();

@@ -40,6 +40,10 @@ Poi: `idf.py set-target esp32s3` (una volta), `idf.py build`, `idf.py -p COM5 fl
 
 - **Modalita' inattivita' (da fare):** se non si tocca nulla per un tempo configurabile in minuti, lo schermo mostra solo l'ora in grande, la data e, in piccolo, la prossima sveglia. Il tempo va tra le impostazioni (NVS, modificabile anche da web). Da decidere: cosa deve svegliare lo schermo (tocco, encoder, sveglia che suona) e se abbassare anche la luminosita'.
 
+## Sensore BME280
+
+I2C su GPIO 12 (SDA) e 11 (SCL), bus dedicato (`I2C_NUM_0`; il touch usa `I2C_NUM_1`), componente `components/bme280`, lettura ogni 5 s da un task a priorita' 1. Il printf di LVGL non supporta `%f`: i decimali si stampano come interi. Schema di collegamento in `docs/wiring.svg` (generato da `tools/gen_wiring_svg.py`); il 3,3 V del sensore arriva dal connettore di debug J3 pin 2, perche' J5 non ha il 3V3.
+
 ## OTA
 
 Due slot app (`ota_0`/`ota_1`, 3 MB ciascuno) con rollback attivo. Si aggiorna dalla pagina web (sezione Firmware) o con `curl -X POST -H "X-OTA-Password: <pw>" --data-binary @build/sveglia_esp.bin http://<ip>/api/ota`. La password e' `CONFIG_SVEGLIA_OTA_PASSWORD` (default `sveglia`, da cambiare con menuconfig; viaggia in chiaro su HTTP). Il server rifiuta file che non siano un firmware di questo progetto (controllo del nome progetto nell'app descriptor). `main/main.c` conferma l'immagine dopo 15 s di funzionamento (`esp_ota_mark_app_valid_cancel_rollback`), altrimenti il bootloader torna alla versione precedente. La versione mostrata e' `PROJECT_VER` nel `CMakeLists.txt` radice: va incrementata a ogni rilascio. Provato su hardware: 0.1.0 (ota_0) -> 0.1.1 (ota_1) via WiFi; il ramo di rollback in caso di crash non e' stato provato.
@@ -52,7 +56,7 @@ Provisioning con SoftAP (`espressif/network_provisioning`, app "ESP SoftAP Prov"
 
 - Tema scuro con sfondo nero, su tutte le pagine. Niente barre di scorrimento (`LV_SCROLLBAR_MODE_OFF`, pagine non scrollabili).
 - Pagina principale: solo ora, informazioni radio (stazione/stato), abilitazione radio e LED, volume, e i richiami alle altre pagine.
-- Pagine: Home, Radio, LED, Sveglie, Impostazioni (inattivita' e luminosita' ridotta). Barra di richiamo in basso su tutte, con icone (Material Icons generate da `tools/gen_icons.py`, A8 colorate con `image_recolor`); quella della pagina corrente e' verde. Swipe a destra/sinistra tra le pagine, con cambio secco (nessuna transizione). La pagina di inattivita' e quella di sveglia in corso non hanno barra ne' swipe; la modifica di una sveglia ha la barra ma non lo swipe.
+- Pagine: Home, Radio, LED, Sveglie, Timer (cronometro a sinistra, conto alla rovescia a destra), Impostazioni (inattivita' e luminosita' ridotta). Home e inattivita' mostrano i valori del BME280 e, se attivi, i conteggi del Timer. Barra di richiamo in basso su tutte, con icone (Material Icons generate da `tools/gen_icons.py`, A8 colorate con `image_recolor`); quella della pagina corrente e' verde. Swipe a destra/sinistra tra le pagine, con cambio secco (nessuna transizione). La pagina di inattivita' e quella di sveglia in corso non hanno barra ne' swipe; la modifica di una sveglia ha la barra ma non lo swipe.
 
 ## Da verificare su hardware
 

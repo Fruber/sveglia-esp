@@ -354,3 +354,45 @@ void audio_set_volume(int percent)
 int audio_get_volume(void) { return s_volume; }
 audio_state_t audio_get_state(void) { return s_state; }
 const char *audio_current_source(void) { return s_current[0] ? s_current : NULL; }
+
+/* ---------- bip ---------- */
+
+static volatile bool s_beeping;
+
+static void beep_task(void *arg)
+{
+    if (s_state == AUDIO_IDLE && s_tx) {
+        tx_set_rate(44100);
+        tx_set_enabled(true);
+        static int16_t buf[441 * 2];   /* 10 ms stereo */
+        int gain = s_volume * s_volume * 256 / 10000;
+        if (gain < 40) gain = 40;      /* sempre udibile */
+        int amp = 9000 * gain / 256;
+        for (int beep = 0; beep < 3 && s_state == AUDIO_IDLE; beep++) {
+            for (int ms10 = 0; ms10 < 25; ms10++) {   /* 250 ms di tono a 1 kHz (onda quadra) */
+                for (int i = 0; i < 441; i++) {
+                    int16_t v = ((i / 22) & 1) ? amp : -amp;
+                    buf[2 * i] = v;
+                    buf[2 * i + 1] = v;
+                }
+                size_t w;
+                i2s_channel_write(s_tx, buf, sizeof(buf), &w, 200);
+            }
+            memset(buf, 0, sizeof(buf));
+            for (int ms10 = 0; ms10 < 15; ms10++) {   /* 150 ms di pausa */
+                size_t w;
+                i2s_channel_write(s_tx, buf, sizeof(buf), &w, 200);
+            }
+        }
+        if (s_state == AUDIO_IDLE) tx_set_enabled(false);
+    }
+    s_beeping = false;
+    vTaskDelete(NULL);
+}
+
+void audio_beep(void)
+{
+    if (s_beeping || s_state != AUDIO_IDLE) return;
+    s_beeping = true;
+    if (xTaskCreate(beep_task, "audio_beep", 4096, NULL, 4, NULL) != pdPASS) s_beeping = false;
+}

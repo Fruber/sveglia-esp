@@ -6,6 +6,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "alarms.h"
+#include "bme280.h"
 #include "audio.h"
 #include "cJSON.h"
 #include "esp_app_desc.h"
@@ -367,6 +368,20 @@ static esp_err_t info_get_h(httpd_req_t *req)
     return send_json(req, o);
 }
 
+static esp_err_t sensor_get_h(httpd_req_t *req)
+{
+    cJSON *o = cJSON_CreateObject();
+    float t, h, p;
+    bool ok = bme280_get(&t, &h, &p);
+    cJSON_AddBoolToObject(o, "valid", ok);
+    if (ok) {
+        cJSON_AddNumberToObject(o, "temperature", (double)t);
+        cJSON_AddNumberToObject(o, "humidity", (double)h);
+        cJSON_AddNumberToObject(o, "pressure", (double)p);
+    }
+    return send_json(req, o);
+}
+
 static bool ota_password_ok(httpd_req_t *req)
 {
     char v[64];
@@ -543,6 +558,7 @@ esp_err_t web_start(void)
         {.uri = "/api/settings", .method = HTTP_GET,  .handler = settings_get_h},
         {.uri = "/api/settings", .method = HTTP_POST, .handler = settings_post_h},
         {.uri = "/api/info",   .method = HTTP_GET,    .handler = info_get_h},
+        {.uri = "/api/sensor", .method = HTTP_GET,    .handler = sensor_get_h},
         {.uri = "/api/ota",    .method = HTTP_POST,   .handler = ota_post},
         {.uri = "/api/led",    .method = HTTP_GET,    .handler = led_get_h},
         {.uri = "/api/led",    .method = HTTP_POST,   .handler = led_post_h},

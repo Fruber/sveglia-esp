@@ -1,11 +1,13 @@
 #pragma once
 /* Funzioni condivise tra ui.c e ui_alarm.c (non fanno parte dell'API pubblica del componente) */
+#include <stdbool.h>
+#include <stddef.h>
 #include "lvgl.h"
 
 lv_obj_t *ui_new_page(void);   /* pagina nera, non scrollabile, senza scrollbar */
 lv_obj_t *ui_new_label(lv_obj_t *parent, const char *txt, const lv_font_t *font, lv_color_t col);
 void ui_add_title(lv_obj_t *page, const char *title);   /* titolo centrato in alto */
-/* barra dei richiami (Home, Radio, LED, Sveglie, Impostazioni) in basso; `active` = pagina corrente (icona verde) */
+/* barra dei richiami (Home, Radio, LED, Sveglie, Timer, Impostazioni) in basso; `active` = pagina corrente (icona verde) */
 void ui_nav_add(lv_obj_t *page, int active);
 lv_obj_t *ui_main_page(void);
 
@@ -18,3 +20,8 @@ void ui_idle_build(void);
 
 /* pagina Impostazioni (inattivita', luminosita' ridotta e fascia oraria) */
 void ui_settings_build(lv_obj_t *page);
+
+/* pagina Timer: cronometro a sinistra, conto alla rovescia a destra */
+void ui_timer_build(lv_obj_t *page);
+/* testo "Crono mm:ss   Timer mm:ss" con cio' che e' attivo (in corso o in pausa); false se niente e' attivo */
+bool ui_timer_summary(char *buf, size_t len);
