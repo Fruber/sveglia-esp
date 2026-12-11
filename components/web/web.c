@@ -7,6 +7,7 @@
 #include <unistd.h>
 #include "alarms.h"
 #include "bme280.h"
+#include "thermostat.h"
 #include "audio.h"
 #include "cJSON.h"
 #include "esp_app_desc.h"
@@ -347,6 +348,143 @@ static esp_err_t alarms_post_h(httpd_req_t *req)
     return send_ok(req);
 }
 
+/* ---------- termostato ---------- */
+
+static cJSON *thermo_json(void)
+{
+    th_status_t st;
+    th_config_t c;
+    thermostat_get_status(&st);
+    thermostat_get_config(&c);
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddNumberToObject(o, "m1", st.m1);
+    cJSON_AddNumberToObject(o, "m2", st.m2);
+    cJSON_AddNumberToObject(o, "setpoint", st.setpoint / 10.0);
+    cJSON_AddBoolToObject(o, "temp_ok", st.temp_ok);
+    cJSON_AddNumberToObject(o, "temp", st.temp / 10.0);
+    cJSON_AddBoolToObject(o, "heating", st.heating);
+    cJSON_AddBoolToObject(o, "enabled", st.enabled);
+    cJSON_AddNumberToObject(o, "slot", st.slot);
+    cJSON_AddNumberToObject(o, "level", st.level);
+    cJSON_AddNumberToObject(o, "fixed_left_min", st.fixed_left_s == 0xFFFFFFFFu ? -1 : (double)((st.fixed_left_s + 59) / 60));
+    cJSON_AddStringToObject(o, "desc", st.desc);
+    cJSON_AddNumberToObject(o, "t_high", c.t_high / 10.0);
+    cJSON_AddNumberToObject(o, "t_low", c.t_low / 10.0);
+    cJSON_AddNumberToObject(o, "t_frost", c.t_frost / 10.0);
+    cJSON_AddNumberToObject(o, "fixed_sp", c.fixed_sp / 10.0);
+    cJSON_AddNumberToObject(o, "fixed_minutes", c.fixed_minutes);
+    cJSON_AddNumberToObject(o, "offset", c.offset / 10.0);
+    cJSON_AddNumberToObject(o, "hyst", c.hyst / 10.0);
+    cJSON_AddNumberToObject(o, "min_cycle", c.min_cycle);
+    cJSON_AddNumberToObject(o, "heat_gpio", c.heat_gpio);
+    cJSON_AddBoolToObject(o, "heat_active_high", c.heat_active_high);
+    return o;
+}
+
+static esp_err_t thermo_get_h(httpd_req_t *req) { return send_json(req, thermo_json()); }
+
+static bool tenths(const cJSON *v, int16_t *out)
+{
+    if (!cJSON_IsNumber(v)) return false;
+    *out = (int16_t)(v->valuedouble * 10 + (v->valuedouble < 0 ? -0.5 : 0.5));
+    return true;
+}
+
+static esp_err_t thermo_post_h(httpd_req_t *req)
+{
+    cJSON *j = read_json_body(req);
+    if (!j) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "JSON non valido");
+    esp_err_t err = ESP_OK;
+    th_config_t c;
+    thermostat_get_config(&c);
+    bool cfg_changed = false;
+    int16_t v;
+    if (tenths(cJSON_GetObjectItem(j, "t_high"), &v)) { c.t_high = v; cfg_changed = true; }
+    if (tenths(cJSON_GetObjectItem(j, "t_low"), &v)) { c.t_low = v; cfg_changed = true; }
+    if (tenths(cJSON_GetObjectItem(j, "t_frost"), &v)) { c.t_frost = v; cfg_changed = true; }
+    if (tenths(cJSON_GetObjectItem(j, "fixed_sp"), &v)) { c.fixed_sp = v; cfg_changed = true; }
+    if (tenths(cJSON_GetObjectItem(j, "offset"), &v)) { c.offset = (int8_t)v; cfg_changed = true; }
+    if (tenths(cJSON_GetObjectItem(j, "hyst"), &v)) { c.hyst = (uint8_t)v; cfg_changed = true; }
+    cJSON *it = cJSON_GetObjectItem(j, "fixed_minutes");
+    if (cJSON_IsNumber(it)) { c.fixed_minutes = (uint16_t)it->valuedouble; cfg_changed = true; }
+    it = cJSON_GetObjectItem(j, "min_cycle");
+    if (cJSON_IsNumber(it)) { c.min_cycle = (uint8_t)it->valuedouble; cfg_changed = true; }
+    it = cJSON_GetObjectItem(j, "heat_gpio");
+    if (cJSON_IsNumber(it)) { c.heat_gpio = (int8_t)it->valuedouble; cfg_changed = true; }
+    it = cJSON_GetObjectItem(j, "heat_active_high");
+    if (cJSON_IsBool(it)) { c.heat_active_high = cJSON_IsTrue(it); cfg_changed = true; }
+    if (cfg_changed) err = thermostat_set_config(&c);
+    if (err == ESP_OK) {
+        it = cJSON_GetObjectItem(j, "m1");
+        if (cJSON_IsNumber(it) && it->valuedouble >= 0 && it->valuedouble <= TH_M1_ON) thermostat_set_mode1((th_mode1_t)it->valueint);
+        it = cJSON_GetObjectItem(j, "m2");
+        if (cJSON_IsNumber(it) && it->valuedouble >= 0 && it->valuedouble <= TH_M2_FIXED) thermostat_set_mode2((th_mode2_t)it->valueint);
+        if (tenths(cJSON_GetObjectItem(j, "setpoint"), &v)) thermostat_set_setpoint(v);   /* ultimo: vince sui ricalcoli */
+    }
+    cJSON_Delete(j);
+    if (err != ESP_OK) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "valori non validi");
+    return send_json(req, thermo_json());
+}
+
+static void profile_to_str(const uint8_t *p, char *s)
+{
+    for (int i = 0; i < TH_SLOTS; i++) s[i] = (char)('0' + p[i]);
+    s[TH_SLOTS] = 0;
+}
+
+static esp_err_t thermo_sched_get_h(httpd_req_t *req)
+{
+    cJSON *o = cJSON_CreateObject();
+    cJSON *days = cJSON_AddArrayToObject(o, "days");
+    uint8_t p[TH_SLOTS];
+    char s[TH_SLOTS + 1];
+    for (int d = 0; d < 7; d++) {
+        thermostat_get_profile(d, p);
+        profile_to_str(p, s);
+        cJSON_AddItemToArray(days, cJSON_CreateString(s));
+    }
+    thermostat_get_profile(TH_PROG_P1, p);
+    profile_to_str(p, s);
+    cJSON_AddStringToObject(o, "p1", s);
+    thermostat_get_profile(TH_PROG_P2, p);
+    profile_to_str(p, s);
+    cJSON_AddStringToObject(o, "p2", s);
+    return send_json(req, o);
+}
+
+static bool str_to_profile(const cJSON *v, uint8_t *p)
+{
+    if (!cJSON_IsString(v) || strlen(v->valuestring) != TH_SLOTS) return false;
+    for (int i = 0; i < TH_SLOTS; i++) {
+        char ch = v->valuestring[i];
+        if (ch < '0' || ch > '2') return false;
+        p[i] = (uint8_t)(ch - '0');
+    }
+    return true;
+}
+
+/* body: {"day": 0..8, "slots": "48 cifre 0-2"} oppure {"days":[7 stringhe]}, "p1", "p2" */
+static esp_err_t thermo_sched_post_h(httpd_req_t *req)
+{
+    cJSON *j = read_json_body(req);
+    if (!j) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "JSON non valido");
+    uint8_t p[TH_SLOTS];
+    bool ok = true;
+    cJSON *days = cJSON_GetObjectItem(j, "days");
+    if (cJSON_IsArray(days) && cJSON_GetArraySize(days) == 7) {
+        for (int d = 0; d < 7 && ok; d++) {
+            ok = str_to_profile(cJSON_GetArrayItem(days, d), p) && thermostat_set_profile(d, p) == ESP_OK;
+        }
+    }
+    cJSON *it = cJSON_GetObjectItem(j, "p1");
+    if (ok && it) ok = str_to_profile(it, p) && thermostat_set_profile(TH_PROG_P1, p) == ESP_OK;
+    it = cJSON_GetObjectItem(j, "p2");
+    if (ok && it) ok = str_to_profile(it, p) && thermostat_set_profile(TH_PROG_P2, p) == ESP_OK;
+    cJSON_Delete(j);
+    if (!ok) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "profilo non valido");
+    return send_ok(req);
+}
+
 /* ---------- info e OTA ---------- */
 
 static esp_err_t info_get_h(httpd_req_t *req)
@@ -536,7 +674,7 @@ esp_err_t web_start(void)
 
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 8192;
-    cfg.max_uri_handlers = 20;
+    cfg.max_uri_handlers = 28;
     cfg.recv_wait_timeout = 20;
     cfg.send_wait_timeout = 20;
     cfg.lru_purge_enable = true;
@@ -559,6 +697,10 @@ esp_err_t web_start(void)
         {.uri = "/api/settings", .method = HTTP_POST, .handler = settings_post_h},
         {.uri = "/api/info",   .method = HTTP_GET,    .handler = info_get_h},
         {.uri = "/api/sensor", .method = HTTP_GET,    .handler = sensor_get_h},
+        {.uri = "/api/thermo", .method = HTTP_GET,    .handler = thermo_get_h},
+        {.uri = "/api/thermo", .method = HTTP_POST,   .handler = thermo_post_h},
+        {.uri = "/api/thermo/schedule", .method = HTTP_GET,  .handler = thermo_sched_get_h},
+        {.uri = "/api/thermo/schedule", .method = HTTP_POST, .handler = thermo_sched_post_h},
         {.uri = "/api/ota",    .method = HTTP_POST,   .handler = ota_post},
         {.uri = "/api/led",    .method = HTTP_GET,    .handler = led_get_h},
         {.uri = "/api/led",    .method = HTTP_POST,   .handler = led_post_h},

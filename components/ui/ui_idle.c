@@ -41,8 +41,11 @@ static bool in_dim_window(const settings_t *s)
     return start < end ? (m >= start && m < end) : (m >= start || m < end);   /* anche a cavallo della mezzanotte */
 }
 
+static lv_obj_t *s_flame;
+
 static void refresh_labels(void)
 {
+    ui_thermo_flame_update(s_flame);
     {
         char tb[48];
         if (ui_timer_summary(tb, sizeof(tb))) {
@@ -200,6 +203,7 @@ void ui_idle_build(void)
     lv_obj_align(s_time, LV_ALIGN_CENTER, 0, -26);
 
     /* temperatura, umidita' e pressione in piccolo in alto */
+    s_flame = ui_thermo_flame_create(s_idle_page, LV_ALIGN_TOP_RIGHT, -12, 8);
     s_env = ui_new_label(s_idle_page, "", &lv_font_montserrat_28, lv_palette_darken(LV_PALETTE_GREY, 1));
     lv_obj_align(s_env, LV_ALIGN_TOP_MID, 0, 26);
 

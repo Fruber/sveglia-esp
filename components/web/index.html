@@ -26,6 +26,23 @@
   .chip { display:inline-flex; gap:2px; margin-right:6px; }
   select, input[type=time] { background:#000; color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:8px; font:inherit; }
   select { width:100%; margin:8px 0; }
+  .seg { display:inline-flex; border:1px solid var(--acc); border-radius:8px; overflow:hidden; }
+  .seg button { background:transparent; border-radius:0; padding:8px 12px; }
+  .seg button.on { background:var(--acc); }
+  .sp { font-size:2.4rem; font-weight:600; min-width:5.5ch; text-align:center; }
+  .sp-btn { font-size:1.4rem; padding:6px 18px; }
+  .bars { display:flex; align-items:flex-end; height:120px; gap:2px; touch-action:none; user-select:none; margin:10px 0 4px; border-bottom:1px solid var(--line); }
+  .bars div { flex:1; border-radius:2px 2px 0 0; min-width:0; }
+  .bars div.now { outline:2px solid #fff; }
+  .lv0 { background:#38bdf8; height:25%; } .lv1 { background:#22c55e; height:50%; } .lv2 { background:#f59e0b; height:100%; }
+  .bars.live div { background:#475569; } .bars.live div.act { background:#22c55e; }
+  .hours { display:flex; justify-content:space-between; color:var(--mute); font-size:.75rem; }
+  .tabs button { background:transparent; border:1px solid var(--line); padding:6px 10px; }
+  .tabs button.on { border-color:var(--acc); background:var(--acc); }
+  .heat { display:inline-block; padding:2px 10px; border-radius:99px; font-size:.9rem; }
+  .heat.on { background:#16a34a; } .heat.off { background:#374151; }
+  .grid2 { display:grid; grid-template-columns:1fr 90px; gap:6px 10px; align-items:center; }
+  .grid2 input { margin:0; width:90px; }
 </style>
 </head>
 <body>
@@ -64,6 +81,40 @@
     luminosit&agrave; <input type="range" id="lvl" min="1" max="100"> <span id="lvlv"></span></div>
   <small>Fuori da questa fascia, e in tutte le altre pagine, la luminosit&agrave; &egrave; al 100%.</small>
   <div class="row" style="margin-top:8px"><button id="setsave">Salva</button> <small id="setmsg"></small></div>
+</section>
+
+<section>
+  <h2>Termostato <span id="th-heat" class="heat off">spento</span></h2>
+  <div class="row"><span>Base</span>
+    <div class="seg" id="th-m1"><button data-v="0">Off</button><button data-v="1">Settimanale</button><button data-v="2">On</button></div></div>
+  <div class="row" style="margin-top:8px"><span>Programmi temporanei</span>
+    <div class="seg" id="th-m2"><button data-v="0">Disattiva</button><button data-v="1">P1</button><button data-v="2">P2</button><button data-v="3">Manuale</button></div></div>
+  <div class="row" style="justify-content:center;margin:10px 0 0">
+    <button class="sp-btn" id="th-dn">&minus;</button><span class="sp" id="th-sp">--</span><button class="sp-btn" id="th-up">+</button></div>
+  <div style="text-align:center"><small id="th-info">...</small></div>
+  <div class="bars live" id="th-live"></div><div class="hours"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
+  <small>Verde = mezzora in corso. Il setpoint si riallinea quando cambia il livello del calendario o un selettore; modificandolo a mano vale fino al cambio successivo.</small>
+  <h3 style="margin:16px 0 6px;font-size:1rem">Calendario</h3>
+  <div class="tabs" id="th-tabs"></div>
+  <div class="row" style="margin-top:8px">Pennello:
+    <div class="seg" id="th-brush"><button data-v="0">Antigelo</button><button data-v="1">Bassa</button><button data-v="2">Alta</button></div>
+    <button id="th-copy5">Copia su lun-ven</button><button id="th-copy7">Copia su tutti</button></div>
+  <div class="bars" id="th-ed"></div><div class="hours"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
+  <small>Trascina sulle barre per dipingere le mezzore (altezza = livello). Salvataggio automatico.</small>
+  <h3 style="margin:16px 0 6px;font-size:1rem">Impostazioni</h3>
+  <div class="grid2">
+    <label for="c-high">Alta (&deg;C)</label><input type="number" id="c-high" step="0.5" min="5" max="30">
+    <label for="c-low">Bassa (&deg;C)</label><input type="number" id="c-low" step="0.5" min="5" max="30">
+    <label for="c-frost">Antigelo (&deg;C)</label><input type="number" id="c-frost" step="0.5" min="2" max="15">
+    <label for="c-fsp">T. fissa (&deg;C)</label><input type="number" id="c-fsp" step="0.5" min="5" max="30">
+    <label for="c-fmin">T. fissa durata (min, 0 = mai)</label><input type="number" id="c-fmin" step="30" min="0" max="4320">
+    <label for="c-hyst">Isteresi (&deg;C)</label><input type="number" id="c-hyst" step="0.1" min="0.1" max="2">
+    <label for="c-cyc">Tempo minimo acceso/spento (min)</label><input type="number" id="c-cyc" step="1" min="0" max="30">
+    <label for="c-off">Correzione sonda (&deg;C)</label><input type="number" id="c-off" step="0.1" min="-5" max="5">
+    <label for="c-gpio">Uscita relay (GPIO, -1 = nessuna)</label><input type="number" id="c-gpio" step="1" min="-1" max="48">
+  </div>
+  <label><input type="checkbox" id="c-ah"> uscita attiva alta</label>
+  <div class="row" style="margin-top:8px"><button id="c-save">Salva</button> <small id="c-msg"></small></div>
 </section>
 
 <section>
@@ -254,6 +305,100 @@ $('setsave').addEventListener('click', async () => {
     $('setmsg').textContent = 'salvato';
   } catch (x) { $('setmsg').textContent = 'errore: ' + x.message; }
 });
+
+const LVN = ['Antigelo', 'Bassa', 'Alta'];
+const TABS = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom', 'P1', 'P2'];
+let prof = [], tsel = 0, brush = 2, thCfgLoaded = false, saveT, slotNow = -1, activeLive = null;
+const fix1 = v => Number(v).toFixed(1);
+function bars(el, str, cur) {
+  el.innerHTML = [...str].map((c, i) => `<div class="lv${c}${i === cur ? ' now' : ''}"></div>`).join('');
+}
+function drawEditor() {
+  const today = (new Date().getDay() + 6) % 7;
+  bars($('th-ed'), prof[tsel] || '1'.repeat(48), tsel === today ? slotNow : -1);
+  $('th-tabs').innerHTML = TABS.map((t, i) => `<button data-i="${i}" class="${i === tsel ? 'on' : ''}">${t}</button>`).join(' ');
+}
+async function loadSched() {
+  const d = await api('/api/thermo/schedule');
+  prof = [...d.days, d.p1, d.p2];
+  drawEditor();
+}
+async function saveSched() {
+  const body = tsel < 7 ? {days: prof.slice(0, 7)} : (tsel === 7 ? {p1: prof[7]} : {p2: prof[8]});
+  try { await api('/api/thermo/schedule', {method:'POST', body: JSON.stringify(body)}); } catch (x) { alert('Errore: ' + x.message); }
+  setTimeout(loadThermo, 400);
+}
+function paint(e) {
+  const r = $('th-ed').getBoundingClientRect();
+  const i = Math.max(0, Math.min(47, Math.floor((e.clientX - r.left) / r.width * 48)));
+  const s = prof[tsel];
+  if (s[i] === String(brush)) return;
+  prof[tsel] = s.slice(0, i) + brush + s.slice(i + 1);
+  drawEditor();
+}
+let painting = false;
+$('th-ed').addEventListener('pointerdown', e => { painting = true; $('th-ed').setPointerCapture(e.pointerId); paint(e); });
+$('th-ed').addEventListener('pointermove', e => { if (painting) paint(e); });
+const endPaint = () => { if (painting) { painting = false; clearTimeout(saveT); saveT = setTimeout(saveSched, 300); } };
+$('th-ed').addEventListener('pointerup', endPaint);
+$('th-ed').addEventListener('pointercancel', endPaint);
+$('th-tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { tsel = Number(b.dataset.i); drawEditor(); } });
+$('th-brush').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  brush = Number(b.dataset.v);
+  [...$('th-brush').children].forEach(x => x.classList.toggle('on', x === b));
+});
+[...$('th-brush').children][2].classList.add('on');
+function copyTo(n) {
+  if (tsel > 6) { alert('Scegli prima un giorno della settimana'); return; }
+  for (let i = 0; i < n; i++) prof[i] = prof[tsel];
+  drawEditor(); tsel = tsel; saveSched();
+}
+$('th-copy5').addEventListener('click', () => copyTo(5));
+$('th-copy7').addEventListener('click', () => copyTo(7));
+
+async function loadThermo() {
+  const d = await api('/api/thermo');
+  slotNow = d.slot;
+  [...$('th-m1').children].forEach(b => b.classList.toggle('on', Number(b.dataset.v) === d.m1));
+  [...$('th-m2').children].forEach(b => b.classList.toggle('on', Number(b.dataset.v) === d.m2));
+  $('th-sp').textContent = fix1(d.setpoint) + ' °C';
+  $('th-heat').textContent = !d.enabled ? 'spento' : d.heating ? 'riscalda' : 'in attesa';
+  $('th-heat').className = 'heat ' + (d.heating ? 'on' : 'off');
+  $('th-info').textContent = d.desc + ' · ' + (d.temp_ok ? 'ora ' + fix1(d.temp) + ' °C' : 'sonda non disponibile')
+    + (d.fixed_left_min > 0 ? ' · restano ' + d.fixed_left_min + ' min' : '');
+  if (!thCfgLoaded) {
+    thCfgLoaded = true;
+    $('c-high').value = fix1(d.t_high); $('c-low').value = fix1(d.t_low); $('c-frost').value = fix1(d.t_frost);
+    $('c-fsp').value = fix1(d.fixed_sp); $('c-fmin').value = d.fixed_minutes; $('c-hyst').value = fix1(d.hyst);
+    $('c-cyc').value = d.min_cycle; $('c-off').value = fix1(d.offset); $('c-gpio').value = d.heat_gpio; $('c-ah').checked = d.heat_active_high;
+  }
+  // grafico del profilo attivo: oggi se settimanale, P1/P2 se attivi
+  let src = d.m2 === 1 ? prof[7] : d.m2 === 2 ? prof[8] : (d.m2 === 0 && d.m1 === 1 ? prof[(new Date().getDay() + 6) % 7] : null);
+  if (d.m2 === 0 && d.m1 === 2) src = '2'.repeat(48);
+  const el = $('th-live');
+  if (src) { el.innerHTML = [...src].map((c, i) => `<div class="lv${c}${i === d.slot ? ' act' : ''}"></div>`).join(''); el.classList.add('live'); }
+  else el.innerHTML = '<div style="height:6px;flex:1"></div>';
+  if (document.activeElement && document.activeElement.closest && !document.activeElement.closest('#c-save')) { /* niente */ }
+  drawEditor();
+}
+async function thPost(o) { try { await api('/api/thermo', {method:'POST', body: JSON.stringify(o)}); } catch (x) { alert('Errore: ' + x.message); } loadThermo(); }
+$('th-m1').addEventListener('click', e => { const b = e.target.closest('button'); if (b) thPost({m1: Number(b.dataset.v)}); });
+$('th-m2').addEventListener('click', e => { const b = e.target.closest('button'); if (b) thPost({m2: Number(b.dataset.v)}); });
+function bump(dv) { const v = parseFloat($('th-sp').textContent); if (!isNaN(v)) thPost({setpoint: Math.round((v + dv) * 10) / 10}); }
+$('th-dn').addEventListener('click', () => bump(-0.5));
+$('th-up').addEventListener('click', () => bump(0.5));
+$('c-save').addEventListener('click', async () => {
+  const n = id => Number($(id).value);
+  try {
+    await api('/api/thermo', {method:'POST', body: JSON.stringify({t_high: n('c-high'), t_low: n('c-low'), t_frost: n('c-frost'),
+      fixed_sp: n('c-fsp'), fixed_minutes: n('c-fmin'), hyst: n('c-hyst'), min_cycle: n('c-cyc'), offset: n('c-off'), heat_gpio: n('c-gpio'),
+      heat_active_high: $('c-ah').checked})});
+    $('c-msg').textContent = 'salvato';
+  } catch (x) { $('c-msg').textContent = 'errore: ' + x.message; }
+  loadThermo();
+});
+loadSched().then(loadThermo); setInterval(loadThermo, 5000);
 
 loadFiles(); loadRadios(); loadLed(); loadInfo(); loadSettings();
 </script>

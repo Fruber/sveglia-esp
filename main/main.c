@@ -14,6 +14,7 @@
 #include "radios.h"
 #include "sdcard.h"
 #include "settings.h"
+#include "thermostat.h"
 #include "ui.h"
 #include "web.h"
 
@@ -70,6 +71,7 @@ void app_main(void)
     net_init();   /* inizializza anche NVS */
     led_init();
     bme280_init();    /* non fatale se il sensore manca */
+    thermostat_init();
     sdcard_mount();   /* non fatale se la scheda manca */
     media_init();     /* crea /sdcard/mp3 se serve */
     radios_init();

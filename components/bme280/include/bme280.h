@@ -10,3 +10,5 @@
 esp_err_t bme280_init(void);
 /* Ultima misura: temperatura in C, umidita' in %, pressione in hPa. false se non c'e' ancora una misura valida. */
 bool bme280_get(float *temp_c, float *hum_pct, float *press_hpa);
+/* Correzione in gradi sommata alla temperatura restituita da bme280_get */
+void bme280_set_offset(float delta_c);

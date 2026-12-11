@@ -21,6 +21,13 @@ void ui_idle_build(void);
 /* pagina Impostazioni (inattivita', luminosita' ridotta e fascia oraria) */
 void ui_settings_build(lv_obj_t *page);
 
+/* pagina Termostato (con le sotto-pagine Impostazioni e Calendario) */
+void ui_thermo_build(lv_obj_t *page);
+
+/* fiamma di stato del riscaldamento: nascosta con il primo selettore su Off, grigia se spento, rossa se acceso */
+lv_obj_t *ui_thermo_flame_create(lv_obj_t *page, lv_align_t align, int x, int y);
+void ui_thermo_flame_update(lv_obj_t *flame);
+
 /* pagina Timer: cronometro a sinistra, conto alla rovescia a destra */
 void ui_timer_build(lv_obj_t *page);
 /* testo "Crono mm:ss   Timer mm:ss" con cio' che e' attivo (in corso o in pausa); false se niente e' attivo */

@@ -17,9 +17,9 @@
 #include "net.h"
 #include "radios.h"
 
-static lv_obj_t *s_main, *s_page_radio, *s_page_led, *s_page_alarm, *s_page_timer, *s_page_settings;
+static lv_obj_t *s_main, *s_page_radio, *s_page_led, *s_page_alarm, *s_page_timer, *s_page_thermo, *s_page_settings;
 static lv_obj_t *s_timer_lbl;   /* conteggi attivi, sotto la riga della stazione */
-static lv_obj_t *s_env, *s_env_val[3], *s_time, *s_date, *s_wifi, *s_radio_info, *s_vol_label, *s_vol_slider;
+static lv_obj_t *s_flame, *s_env, *s_env_val[3], *s_time, *s_date, *s_wifi, *s_radio_info, *s_vol_label, *s_vol_slider;
 static lv_obj_t *s_sl_h, *s_sl_s, *s_sl_v, *s_preview;
 static lv_obj_t *s_radio_icon, *s_led_icon, *s_list_radio;
 static lv_obj_t *s_rvol_slider, *s_rvol_label;   /* volume della pagina Radio */
@@ -54,10 +54,10 @@ static lv_obj_t *new_label(lv_obj_t *parent, const char *txt, const lv_font_t *f
 
 /* ---------- navigazione: barra dei richiami e swipe ---------- */
 
-#define NPAGES 6
-static lv_obj_t *s_pages[NPAGES];   /* Home, Radio, LED, Sveglie, Timer, Impostazioni: ordine della barra e dello swipe */
+#define NPAGES 7
+static lv_obj_t *s_pages[NPAGES];   /* Home, Radio, LED, Sveglie, Timer, Termostato, Impostazioni: ordine della barra e dello swipe */
 static const lv_image_dsc_t *NAV_ICONS[NPAGES] = {&icon_home_40, &icon_radio_40, &icon_lightbulb_40, &icon_alarm_40,
-                                                  &icon_timer_40, &icon_settings_40};
+                                                  &icon_timer_40, &icon_heat_40, &icon_settings_40};
 
 static int page_index(lv_obj_t *scr)
 {
@@ -94,11 +94,11 @@ static void gesture_cb(lv_event_t *e)
 
 void ui_nav_add(lv_obj_t *page, int active)
 {
-    const int w = 72, h = 48, gap = 6;
+    const int w = 64, h = 48, gap = 3;   /* 7 pulsanti su tutta la larghezza: 7*64 + 6*3 = 466 */
     for (int i = 0; i < NPAGES; i++) {
         lv_obj_t *b = lv_button_create(page);
         lv_obj_set_size(b, w, h);
-        lv_obj_align(b, LV_ALIGN_BOTTOM_LEFT, 8 + i * (w + gap), -6);
+        lv_obj_align(b, LV_ALIGN_BOTTOM_LEFT, 7 + i * (w + gap), -6);
         /* solo contorno blu, sfondo nero */
         lv_obj_set_style_bg_color(b, lv_color_black(), 0);
         lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
@@ -270,6 +270,7 @@ static void clock_tick(lv_timer_t *t)
     }
     update_icons();
     set_text_if_changed(s_wifi, net_is_connected() ? LV_SYMBOL_WIFI : LV_SYMBOL_WARNING);
+    ui_thermo_flame_update(s_flame);
     ui_alarm_tick();
 }
 
@@ -299,6 +300,7 @@ static void build_main(void)
     s_led_icon = make_toggle_icon(s_main, &icon_lightbulb_32, 64, led_icon_cb);
     s_wifi = new_label(s_main, LV_SYMBOL_WARNING, &lv_font_montserrat_28, lv_palette_main(LV_PALETTE_GREY));
     lv_obj_align(s_wifi, LV_ALIGN_TOP_RIGHT, -12, 8);
+    s_flame = ui_thermo_flame_create(s_main, LV_ALIGN_TOP_RIGHT, -54, 8);
 
     /* ora ingrandita 2x (font 48 + trasformazione), centrata nell'area a sinistra del volume */
     s_time = new_label(s_main, "--:--", &lv_font_montserrat_48, lv_color_white());
@@ -484,19 +486,22 @@ void ui_init(void)
     s_page_led = new_page();
     s_page_alarm = new_page();
     s_page_timer = new_page();
+    s_page_thermo = new_page();
     s_page_settings = new_page();
     s_pages[0] = s_main;
     s_pages[1] = s_page_radio;
     s_pages[2] = s_page_led;
     s_pages[3] = s_page_alarm;
     s_pages[4] = s_page_timer;
-    s_pages[5] = s_page_settings;
+    s_pages[5] = s_page_thermo;
+    s_pages[6] = s_page_settings;
 
     build_main();
     build_radio();
     build_led();
     ui_alarm_build(s_page_alarm);
     ui_timer_build(s_page_timer);
+    ui_thermo_build(s_page_thermo);
     ui_settings_build(s_page_settings);
     ui_idle_build();
 

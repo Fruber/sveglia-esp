@@ -82,7 +82,33 @@ def stopwatch():
     return img
 
 
-ICONS = [("temp", thermometer, 28), ("hum", drop, 28), ("press", gauge, 28), ("timer", stopwatch, 40)]
+def flame():
+    img = new()
+    d = ImageDraw.Draw(img)
+    # fiamma: goccia con punta in alto leggermente piegata, e fiamma interna vuota
+    cx, cy, r = 14, 18, 8.5
+    d.ellipse([p(cx - r), p(cy - r), p(cx + r), p(cy + r)], fill=255)
+    pts = [(16.5, 1.5), (cx + r * 0.95, cy - 3), (cx - r * 0.95, cy - 3), (10.5, 9)]
+    d.polygon([(x * SS, y * SS) for x, y in pts], fill=255)
+    d.ellipse([p(cx - 3.6), p(cy - 0.5), p(cx + 3.6), p(cy + 6.7)], fill=0)
+    d.polygon([(x * SS, y * SS) for x, y in [(cx, cy - 4.5), (cx + 3.4, cy + 3), (cx - 3.4, cy + 3)]], fill=0)
+    return img
+
+
+def calendar():
+    img = new()
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle([p(3), p(5), p(25), p(25)], radius=p(3), outline=255, width=p(2.2))
+    d.rectangle([p(3), p(5), p(25), p(10.5)], fill=255)
+    for x in (9, 19):
+        d.rounded_rectangle([p(x - 1), p(2), p(x + 1), p(7)], radius=p(1), fill=255)
+    for yy in (14.5, 19.5):
+        for xx in (8, 13, 18):
+            d.rectangle([p(xx), p(yy), p(xx + 2.4), p(yy + 2.4)], fill=255)
+    return img
+
+
+ICONS = [("heat", flame, 40), ("heat", flame, 28), ("cal", calendar, 28), ("temp", thermometer, 28), ("hum", drop, 28), ("press", gauge, 28), ("timer", stopwatch, 40)]
 
 
 def main():

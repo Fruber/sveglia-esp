@@ -7,7 +7,7 @@
 
 static const char *TAG = "bme280";
 
-#define TEMP_OFFSET_C  0.0f   /* correzione se il sensore e' scaldato dalla scheda */
+static volatile float s_offset;   /* correzione se il sensore e' scaldato dalla scheda (impostabile dal termostato) */
 
 static i2c_master_dev_handle_t s_dev;
 static volatile bool s_valid;
@@ -98,7 +98,7 @@ static void bme280_task(void *arg)
             float t = comp_temp(adc_t);   /* aggiorna t_fine: va chiamata per prima */
             float p = comp_press(adc_p);
             float h = comp_hum(adc_h);
-            s_t = t + TEMP_OFFSET_C;
+            s_t = t;
             s_p = p;
             s_h = h;
             s_valid = true;
@@ -153,8 +153,10 @@ esp_err_t bme280_init(void)
 bool bme280_get(float *temp_c, float *hum_pct, float *press_hpa)
 {
     if (!s_valid) return false;
-    if (temp_c) *temp_c = s_t;
+    if (temp_c) *temp_c = s_t + s_offset;
     if (hum_pct) *hum_pct = s_h;
     if (press_hpa) *press_hpa = s_p;
     return true;
 }
+
+void bme280_set_offset(float delta_c) { s_offset = delta_c; }
