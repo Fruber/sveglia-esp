@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 320" width="680" height="320" role="img">
+<title>2N2222 TO-92 pinout and multimeter check</title>
+<desc>Flat face towards you and legs down, the usual order is emitter, base, collector. In diode test the red probe on the base reads about 0.6 to 0.7 V towards both other legs.</desc>
+<rect width="680" height="320" fill="#FFFFFF"/>
+<text x="150" y="30" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">Front view (flat face)</text>
+<rect x="95" y="55" width="110" height="105" rx="6" fill="#444441" stroke="#2C2C2A" stroke-width="0.8"/>
+<text x="150" y="100" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central">2N2222</text>
+<path d="M115 160V240M150 160V240M185 160V240" fill="none" stroke="#888780" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="115" y="262" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">E</text>
+<text x="150" y="262" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">B</text>
+<text x="185" y="262" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">C</text>
+<text x="150" y="288" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">usual order: check it</text>
+<text x="345" y="30" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">Bottom view</text>
+<text x="345" y="74" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">flat face up</text>
+<path d="M295 90H395A50 50 0 0 1 295 90Z" fill="#F1EFE8" stroke="#2C2C2A" stroke-width="1"/>
+<circle cx="317" cy="104" r="5" fill="#2C2C2A"/>
+<text x="317" y="165" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">E</text>
+<circle cx="345" cy="104" r="5" fill="#2C2C2A"/>
+<text x="345" y="165" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">B</text>
+<circle cx="373" cy="104" r="5" fill="#2C2C2A"/>
+<text x="373" y="165" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">C</text>
+<text x="545" y="30" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">Multimeter, diode test</text>
+<rect x="450" y="55" width="190" height="52" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
+<text x="545" y="74" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">Red probe on B</text>
+<text x="545" y="92" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">keep it on the base</text>
+<rect x="450" y="125" width="190" height="52" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
+<text x="545" y="144" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">Black on E: 0.6-0.7 V</text>
+<text x="545" y="162" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">slightly higher reading</text>
+<rect x="450" y="189" width="190" height="52" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
+<text x="545" y="208" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">Black on C: 0.6-0.7 V</text>
+<text x="545" y="226" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">slightly lower reading</text>
+<text x="545" y="266" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">Between E and C: no reading</text>
+</svg>

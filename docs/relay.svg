@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 390" width="680" height="390" role="img">
+<title>Heating relay wiring</title>
+<desc>GPIO14 drives a 2N2222 through 1 kOhm; the transistor switches a 5 V relay coil with a flyback diode; the relay COM and NO contacts go to the boiler room thermostat terminals.</desc>
+<rect width="680" height="390" fill="#FFFFFF"/>
+<rect x="30" y="35" width="130" height="330" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
+<text x="95" y="150" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">WT32-SC01-PLUS</text>
+<text x="95" y="170" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">connector J5</text>
+<text x="152" y="60" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#2C2C2A" text-anchor="end" dominant-baseline="central">+5 V · pin 1</text>
+<text x="152" y="250" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#2C2C2A" text-anchor="end" dominant-baseline="central">IO14 · pin 7</text>
+<text x="152" y="340" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#2C2C2A" text-anchor="end" dominant-baseline="central">GND · pin 2</text>
+<path d="M160 60H360V110" fill="none" stroke="#E24B4A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M270 60V121" fill="none" stroke="#E24B4A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M270 145V200H360" fill="none" stroke="#2C2C2A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M360 160V226L345 241" fill="none" stroke="#2C2C2A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M345 234V266" fill="none" stroke="#2C2C2A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M160 250H220" fill="none" stroke="#378ADD" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M290 250H345" fill="none" stroke="#378ADD" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M345 259L360 274" fill="none" stroke="#2C2C2A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M360 274l-12 -3l9 -9z" fill="#2C2C2A"/>
+<path d="M360 274V340H160" fill="none" stroke="#888780" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M190 250V270M190 320V340" fill="none" stroke="#888780" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="220" y="240" width="70" height="20" rx="2" fill="#FFFFFF" stroke="#2C2C2A" stroke-width="0.8"/>
+<rect x="180" y="270" width="20" height="50" rx="2" fill="#FFFFFF" stroke="#2C2C2A" stroke-width="0.8"/>
+<circle cx="354" cy="250" r="28" fill="none" stroke="#2C2C2A" stroke-width="1.2"/>
+<path d="M258 121H282" fill="none" stroke="#2C2C2A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M258 145H282L270 121Z" fill="none" stroke="#2C2C2A" stroke-width="1.6"/>
+<rect x="340" y="110" width="40" height="50" rx="2" fill="#FFFFFF" stroke="#2C2C2A" stroke-width="0.8"/>
+<path d="M325 88H495V184H325Z" fill="none" stroke="#888780" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<path d="M470 110H560M470 160H560" fill="none" stroke="#BA7517" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M470 160L452 118" fill="none" stroke="#BA7517" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M380 135H458" fill="none" stroke="#888780" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 4"/>
+<circle cx="270" cy="60" r="3.5" fill="#2C2C2A"/>
+<circle cx="360" cy="200" r="3.5" fill="#2C2C2A"/>
+<circle cx="190" cy="250" r="3.5" fill="#2C2C2A"/>
+<circle cx="190" cy="340" r="3.5" fill="#2C2C2A"/>
+<circle cx="470" cy="110" r="3.5" fill="#BA7517"/>
+<circle cx="470" cy="160" r="3.5" fill="#BA7517"/>
+<text x="372" y="74" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#2C2C2A" text-anchor="start" dominant-baseline="central">Relay G5LE, 5 V coil</text>
+<text x="390" y="122" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#5F5E5A" text-anchor="start" dominant-baseline="central">coil</text>
+<text x="528" y="101" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">NO</text>
+<text x="528" y="175" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">COM</text>
+<rect x="560" y="85" width="100" height="100" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
+<text x="610" y="120" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">Boiler</text>
+<text x="610" y="142" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">TA terminals</text>
+<text x="610" y="162" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">22 V AC</text>
+<text x="250" y="127" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#2C2C2A" text-anchor="end" dominant-baseline="central">1N4007 diode</text>
+<text x="250" y="143" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#5F5E5A" text-anchor="end" dominant-baseline="central">band to +5 V</text>
+<text x="255" y="228" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">1 kΩ</text>
+<text x="208" y="296" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#2C2C2A" text-anchor="start" dominant-baseline="central">10 kΩ</text>
+<text x="394" y="254" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#2C2C2A" text-anchor="start" dominant-baseline="central">2N2222</text>
+<text x="320" y="240" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#2C2C2A" text-anchor="middle" dominant-baseline="central">B</text>
+<text x="372" y="216" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#2C2C2A" text-anchor="start" dominant-baseline="central">C</text>
+<text x="372" y="298" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#2C2C2A" text-anchor="start" dominant-baseline="central">E</text>
+</svg>

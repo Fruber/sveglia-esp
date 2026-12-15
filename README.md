@@ -73,6 +73,14 @@ The relay gives the boiler a potential-free contact on its room thermostat (TA) 
 - relay COM and NO → boiler TA terminals
 - transistor pinouts differ between makers: check E, B and C with a multimeter
 
+![Heating relay wiring](docs/relay.svg)
+
+Resistor colour codes: 1 kΩ is brown-black-red-gold (brown-black-black-brown-brown with five bands), 10 kΩ is brown-black-orange-gold (brown-black-black-red-brown).
+
+![2N2222 pinout and multimeter check](docs/transistor-pinout.svg)
+
+Some versions (for example the P2N2222A) are C-B-E, so always check. On the relay, find the coil with the multimeter (about 63 Ω); of the other three legs, the one that changes over when the coil is powered is NO.
+
 ## Build
 
 Requires ESP-IDF 6.1. On Windows PowerShell:
@@ -152,6 +160,7 @@ components/sdcard     SD card over SPI
 tools/gen_icons.py    generates the navigation icons from Material Icons
 tools/gen_env_icons.py generates the sensor and timer icons (Pillow only)
 tools/gen_wiring_svg.py generates docs/wiring.svg
+tools/gen_relay_svg.py generates docs/relay.svg and docs/transistor-pinout.svg
 docs/                 board documentation and wiring diagram
 ```
 
