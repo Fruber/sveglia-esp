@@ -29,7 +29,7 @@ def block(y, h, title, title_y, rows):
 
 add('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d" role="img">' % (W, H, W, H))
 add('<title>Schema di collegamento delle periferiche</title>')
-add('<desc>Connettore Extended IO (J5) della WT32-SC01-PLUS collegato a LED WS2812B, sensore BME280 ed encoder; connettore altoparlante J4; alimentazione 3,3 V del sensore da J3 pin 2.</desc>')
+add('<desc>Connettore Extended IO (J5) della WT32-SC01-PLUS collegato a LED WS2812B, sensore BME280, comando del relè del riscaldamento e pulsante; connettore altoparlante J4; alimentazione 3,3 V del sensore da J3 pin 2.</desc>')
 add('<rect width="%d" height="%d" fill="#FFFFFF"/>' % (W, H))
 
 text(40, 30, "Extended IO (J5)", 14, 500)
@@ -47,15 +47,15 @@ line("M170 100H450", GREY)
 line("M170 136H450", BLUE)
 line("M170 172H450", BLUE)
 line("M170 208H450", BLUE)
-line("M170 244H380V340H450", BLUE)
 line("M170 280H345V370H450", BLUE)
-line("M170 316H310V400H450", BLUE)
+line("M170 316H310V430H450", BLUE)
 line("M170 492H450", AMBER)
 line("M170 528H450", AMBER)
 
 block(46, 106, "LED WS2812B", 64, [(64, "+5V"), (100, "GND"), (136, "DIN")])
 block(160, 136, "GY-BME280", 172, [(172, "SDA"), (208, "SCL"), (244, "VCC ← J3 pin 2 (+3,3 V)"), (280, "GND ← J5 pin 2")])
-block(322, 124, "Encoder", 340, [(340, "A"), (370, "B"), (400, "SW (pulsante)"), (430, "C comune ← J5 pin 2")])
+block(322, 74, "Relè (2N2222)", 340, [(340, "+5V ← J5 pin 1"), (370, "IN → 1 kΩ → base")])
+block(410, 56, "Pulsante", 430, [(430, "SW (altro capo a GND)")])
 block(474, 76, "Speaker 4 Ω", 492, [(492, "+"), (528, "-")])
 add('</svg>')
 

@@ -2,7 +2,6 @@
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "driver/ledc.h"
-#include "driver/pulse_cnt.h"
 #include "esp_check.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_panel_ops.h"
@@ -31,47 +30,6 @@ static void backlight_init(void)
     ledc_channel_config_t c = {.gpio_num = BOARD_PIN_LCD_BL, .speed_mode = LEDC_LOW_SPEED_MODE,
                                .channel = LEDC_CHANNEL_0, .timer_sel = LEDC_TIMER_0, .duty = 0};
     ledc_channel_config(&c);
-}
-
-static pcnt_unit_handle_t s_enc;
-
-static esp_err_t encoder_init(void)
-{
-    pcnt_unit_config_t uc = {.low_limit = -1000, .high_limit = 1000};
-    ESP_RETURN_ON_ERROR(pcnt_new_unit(&uc, &s_enc), TAG, "pcnt unit");
-    pcnt_glitch_filter_config_t fc = {.max_glitch_ns = 10000};   /* filtra i rimbalzi meccanici */
-    ESP_RETURN_ON_ERROR(pcnt_unit_set_glitch_filter(s_enc, &fc), TAG, "pcnt filter");
-
-    pcnt_chan_config_t ca = {.edge_gpio_num = BOARD_PIN_ENC_A, .level_gpio_num = BOARD_PIN_ENC_B};
-    pcnt_chan_config_t cb = {.edge_gpio_num = BOARD_PIN_ENC_B, .level_gpio_num = BOARD_PIN_ENC_A};
-    pcnt_channel_handle_t cha = NULL, chb = NULL;
-    ESP_RETURN_ON_ERROR(pcnt_new_channel(s_enc, &ca, &cha), TAG, "pcnt ch a");
-    ESP_RETURN_ON_ERROR(pcnt_new_channel(s_enc, &cb, &chb), TAG, "pcnt ch b");
-    pcnt_channel_set_edge_action(cha, PCNT_CHANNEL_EDGE_ACTION_DECREASE, PCNT_CHANNEL_EDGE_ACTION_INCREASE);
-    pcnt_channel_set_level_action(cha, PCNT_CHANNEL_LEVEL_ACTION_KEEP, PCNT_CHANNEL_LEVEL_ACTION_INVERSE);
-    pcnt_channel_set_edge_action(chb, PCNT_CHANNEL_EDGE_ACTION_INCREASE, PCNT_CHANNEL_EDGE_ACTION_DECREASE);
-    pcnt_channel_set_level_action(chb, PCNT_CHANNEL_LEVEL_ACTION_KEEP, PCNT_CHANNEL_LEVEL_ACTION_INVERSE);
-
-    /* contatti verso GND: pull-up interni */
-    gpio_set_pull_mode(BOARD_PIN_ENC_A, GPIO_PULLUP_ONLY);
-    gpio_set_pull_mode(BOARD_PIN_ENC_B, GPIO_PULLUP_ONLY);
-    gpio_config_t btn = {.pin_bit_mask = 1ULL << BOARD_PIN_ENC_BTN, .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE};
-    gpio_config(&btn);
-
-    ESP_RETURN_ON_ERROR(pcnt_unit_enable(s_enc), TAG, "pcnt enable");
-    pcnt_unit_clear_count(s_enc);
-    return pcnt_unit_start(s_enc);
-}
-
-void board_encoder_read(int *delta, bool *pressed)
-{
-    int c = 0;
-    if (s_enc) {
-        pcnt_unit_get_count(s_enc, &c);
-        pcnt_unit_clear_count(s_enc);
-    }
-    if (delta) *delta = c;
-    if (pressed) *pressed = gpio_get_level(BOARD_PIN_ENC_BTN) == 0;
 }
 
 esp_err_t board_init(void)
@@ -159,8 +117,6 @@ esp_err_t board_init(void)
     ESP_RETURN_ON_ERROR(esp_lcd_touch_new_i2c_ft5x06(tp_io, &tp_cfg, &tp), TAG, "ft5x06");
     const lvgl_port_touch_cfg_t touch_cfg = {.disp = s_disp, .handle = tp};
     lvgl_port_add_touch(&touch_cfg);
-
-    if (encoder_init() != ESP_OK) ESP_LOGW(TAG, "encoder non inizializzato");
 
     board_set_backlight(100);
     return ESP_OK;

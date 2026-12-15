@@ -1,0 +1,21 @@
+// Sostituire host (e username/password se il broker li richiede). Se esiste gia' un bridge MQTT, usare quello.
+Bridge mqtt:broker:casa "Broker MQTT" [ host="192.168.1.10", port=1883 ] {
+    Thing topic termostato1 "Termostato soggiorno" [ availabilityTopic="sveglia/termostato/status", payloadAvailable="online", payloadNotAvailable="offline" ] {
+    Channels:
+        Type number : temperature [ stateTopic="sveglia/termostato/temperature" ]
+        Type number : humidity    [ stateTopic="sveglia/termostato/humidity" ]
+        Type number : setpoint    [ stateTopic="sveglia/termostato/setpoint", commandTopic="sveglia/termostato/setpoint/set" ]
+        Type string : mode        [ stateTopic="sveglia/termostato/mode", commandTopic="sveglia/termostato/mode/set" ]
+        Type string : program     [ stateTopic="sveglia/termostato/program", commandTopic="sveglia/termostato/program/set" ]
+        Type switch : heating     [ stateTopic="sveglia/termostato/heating", on="ON", off="OFF" ]
+    }
+    Thing topic termostato2 "Termostato camera" [ availabilityTopic="sveglia/sveglia-2/status", payloadAvailable="online", payloadNotAvailable="offline" ] {
+    Channels:
+        Type number : temperature [ stateTopic="sveglia/sveglia-2/temperature" ]
+        Type number : humidity    [ stateTopic="sveglia/sveglia-2/humidity" ]
+        Type number : setpoint    [ stateTopic="sveglia/sveglia-2/setpoint", commandTopic="sveglia/sveglia-2/setpoint/set" ]
+        Type string : mode        [ stateTopic="sveglia/sveglia-2/mode", commandTopic="sveglia/sveglia-2/mode/set" ]
+        Type string : program     [ stateTopic="sveglia/sveglia-2/program", commandTopic="sveglia/sveglia-2/program/set" ]
+        Type switch : heating     [ stateTopic="sveglia/sveglia-2/heating", on="ON", off="OFF" ]
+    }
+}

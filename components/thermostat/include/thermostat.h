@@ -39,7 +39,8 @@ typedef struct {
     int16_t setpoint;
     int16_t temp;                     /* temperatura misurata (valida solo se temp_ok) */
     bool temp_ok;
-    bool heating;                     /* richiesta di calore (stato dell'uscita) */
+    bool heating;                     /* stato dell'uscita: almeno un pannello attivo chiede calore (uguale per tutti) */
+    bool demand;                      /* richiesta di questo pannello */
     bool enabled;                     /* false con entrambi i selettori su Off */
     int slot;                         /* mezzora corrente 0..47, -1 se l'ora non e' valida */
     int level;                        /* livello della sorgente attiva (th_level_t) o -1 se non c'e' un profilo */

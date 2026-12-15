@@ -21,7 +21,7 @@ Poi: `idf.py set-target esp32s3` (una volta), `idf.py build`, `idf.py -p COM5 fl
 - `main/` contiene solo `app_main`, che inizializza i moduli e costruisce la UI.
 - `components/board/` incapsula tutto l'hardware della scheda (pin in `board.h`): bus i80 8-bit + ST7796, touch FT5x06 su I2C, backlight LEDC, e l'aggancio a LVGL tramite `esp_lvgl_port`. I pin I2S (BCLK 36, LRC 35, DOUT 37) e SD (SPI: CS 41, CLK 39, MOSI 40, MISO 38) sono già definiti ma non ancora usati.
 - Qualsiasi chiamata LVGL fuori dal task LVGL va racchiusa in `lvgl_port_lock(0)` / `lvgl_port_unlock()`.
-- L'encoder rotativo è su A=GPIO14, B=GPIO13, pulsante=GPIO21 (definiti in `board.h`; da collegare a LVGL come `lv_indev` encoder). La PSRAM è quad (modulo 16MB/2MB): non usare la modalità octal, che occuperebbe i GPIO 35-37 usati dall'I2S.
+- L'encoder rotativo e' stato tolto: GPIO14 (J5 pin 7) e' l'uscita riscaldamento (rele' tramite transistor), GPIO13 e' libero, GPIO21 resta un pulsante per il reset del WiFi. La PSRAM è quad (modulo 16MB/2MB): non usare la modalità octal, che occuperebbe i GPIO 35-37 usati dall'I2S.
 - Le dipendenze del registry sono dichiarate nei `idf_component.yml` dei singoli componenti. `managed_components/`, `build/` e `sdkconfig` non sono versionati; i default stanno in `sdkconfig.defaults` (flash 16MB, PSRAM quad, partizioni custom in `partitions.csv`).
 - Scelta di progetto: si usa un componente `board` proprio sopra i driver ufficiali Espressif invece del BSP `espp/smartpanlee-sc01-plus` (C++, con molte dipendenze).
 
@@ -33,13 +33,13 @@ Poi: `idf.py set-target esp32s3` (una volta), `idf.py build`, `idf.py -p COM5 fl
 - Compilazione `-O2` (`COMPILER_OPTIMIZATION_PERF`), CPU a 240 MHz, flash 80 MHz DIO, PSRAM 40 MHz quad. Con `-O2` va il disegno; l'opzione `-O2` richiede che gli `snprintf` su buffer fissi abbiano lunghezza massima dimostrabile (`-Werror=format-truncation`, vedi `media.c`).
 - Fluidita': il collo di bottiglia e' il disegno di LVGL sulla CPU, non l'invio al display (~3 ms a fotogramma) ne' la dimensione/posizione dei buffer. Un fotogramma costa 40-50 ms senza stream e 55-80 ms con lo stream attivo (decoder e WiFi contendono memoria e cache; separare i core non ha aiutato); la Home pesa di piu' per l'ora ingrandita con `transform_scale`. Per questo il cambio pagina e' secco, senza transizioni. Provate e senza effetto misurabile: ombre del tema, transizione OVER, cache dei cerchi, ottimizzazioni WiFi in IRAM, buffer di disegno in PSRAM (la libreria `esp_lvgl_port` per LVGL 9 non ha il buffer di appoggio `trans_size` e il driver i80 pretende indirizzi e dimensioni allineati alla cache).
 - Idee non provate: flash in QIO (richiede reflash del bootloader via cavo), PSRAM a 80 MHz, cache istruzioni da 32 KB (costa 16 KB di RAM interna), carattere grande generato al posto dell'ora trasformata.
-- Diagnosi: `ui_idle.c` logga ingresso/uscita dall'inattivita', cambi di luminosita' e attivita' dell'encoder; un log periodico di stato (battito) serve a capire se la grafica e' bloccata e conviene rimetterlo per diagnosticare. Aprire la seriale con pyserial resetta la scheda; per leggere in modo affidabile salvare su file e riconnettersi se la porta cade. Per le misure: confrontare sempre stesse condizioni (con/senza stream) e ripetere.
+- Diagnosi: `ui_idle.c` logga ingresso/uscita dall'inattivita', cambi di luminosita' ; un log periodico di stato (battito) serve a capire se la grafica e' bloccata e conviene rimetterlo per diagnosticare. Aprire la seriale con pyserial resetta la scheda; per leggere in modo affidabile salvare su file e riconnettersi se la porta cade. Per le misure: confrontare sempre stesse condizioni (con/senza stream) e ripetere.
 
 ## Funzioni pianificate
 
 - **Luminosità automatica:** ora di inizio e fine abbassamento configurabili (anche a cavallo della mezzanotte), con valori in NVS e modificabili dalla pagina impostazioni.
 
-- **Modalita' inattivita' (da fare):** se non si tocca nulla per un tempo configurabile in minuti, lo schermo mostra solo l'ora in grande, la data e, in piccolo, la prossima sveglia. Il tempo va tra le impostazioni (NVS, modificabile anche da web). Da decidere: cosa deve svegliare lo schermo (tocco, encoder, sveglia che suona) e se abbassare anche la luminosita'.
+- **Modalita' inattivita' (da fare):** se non si tocca nulla per un tempo configurabile in minuti, lo schermo mostra solo l'ora in grande, la data e, in piccolo, la prossima sveglia. Il tempo va tra le impostazioni (NVS, modificabile anche da web). Da decidere: cosa deve svegliare lo schermo (tocco, sveglia che suona) e se abbassare anche la luminosita'.
 
 ## Sensore BME280
 
@@ -47,7 +47,21 @@ I2C su GPIO 12 (SDA) e 11 (SCL), bus dedicato (`I2C_NUM_0`; il touch usa `I2C_NU
 
 ## Cronotermostato
 
-Componente `components/thermostat` (logica, calendario, NVS namespace "thermo"), pagina `ui_thermo.c` (principale, Calendario, Impostazioni) e sezione "Termostato" in `index.html`. Selettore 1 (Off/Settimanale/On=livello Alta) e selettore 2 con priorita' (Disattiva/P1/P2/Manuale); P1 e P2 si disattivano a mezzanotte, Manuale dopo `fixed_minutes` (0 = mai). Il setpoint si ricalcola al cambio di mezz'ora o di selettore ed e' modificabile a mano. Isteresi, tempo minimo acceso/spento (`min_cycle`, minuti) e correzione sonda sono impostabili. Con entrambi i selettori su Off/Disattiva l'uscita e' spenta (niente antigelo). Senza misure valide da 5 minuti l'uscita si spegne. L'uscita fisica non c'e': nessun GPIO libero sui connettori; il segnale e' `heating` in `GET /api/thermo` e la futura uscita sara' un relay remoto via WiFi (il GPIO configurabile e' disattivato di default). Il blob di configurazione ha una versione precedente di 14 byte, ancora accettata al caricamento.
+Componente `components/thermostat` (logica, calendario, NVS namespace "thermo"), pagina `ui_thermo.c` (principale, Calendario, Impostazioni) e sezione "Termostato" in `index.html`. Selettore 1 (Off/Settimanale/On=livello Alta) e selettore 2 con priorita' (Disattiva/P1/P2/Manuale); P1 e P2 si disattivano a mezzanotte, Manuale dopo `fixed_minutes` (0 = mai). Il setpoint si ricalcola al cambio di mezz'ora o di selettore ed e' modificabile a mano. Isteresi, tempo minimo acceso/spento (`min_cycle`, minuti) e correzione sonda sono impostabili. Con entrambi i selettori su Off/Disattiva l'uscita e' spenta (niente antigelo). Senza misure valide (sonda assente, o ferma da 5 minuti) l'uscita si spegne, tranne in Sempre acceso e Manuale, che chiedono calore senza limite di temperatura. L'uscita e' GPIO14 attivo alto (predefinito; `heat_gpio` -1 la disattiva) verso un 2N2222 e un rele' a 5 V con contatto pulito sui morsetti TA della caldaia (22 V AC); lo stesso stato e' `heating` in `GET /api/thermo`. Una configurazione gia' salvata con -1 resta disattivata finche' non si imposta 14. Il blob di configurazione ha una versione precedente di 14 byte, ancora accettata al caricamento.
+
+## Piu' pannelli
+
+`components/thermostat/panels.c`: le schede sulla stessa rete si scambiano in UDP (porta 47814, broadcast piu' unicast ai noti, ogni secondo e a ogni cambio) id, richiesta di calore e lo stato attivo/disattivo di tutti i pannelli (versionato: vince la versione piu' alta, a parita' disattivato). Ogni pannello ha il suo programma; l'uscita GPIO14 di tutti e' l'OR delle richieste dei pannelli attivi (il rele' e' collegato a uno solo). Un pannello non sentito per 15 s non conta. Id 1-4 in NVS (namespace "panels"), impostabile da display e web; il nome mDNS e' `sveglia.local` per l'id 1, `sveglia-N.local` per gli altri (dal riavvio). Il protocollo non ha autenticazione, come l'API web.
+
+## Nome in rete e MQTT
+
+`components/remote`: nome del dispositivo (mDNS, DHCP, topic; predefinito `sveglia`/`sveglia-N`) e client MQTT (`espressif/mqtt`, tolto da ESP-IDF 6), configurati da web (`GET/POST /api/device`, NVS "remote"; la password non si rilegge). Topic `<prefisso>/<nome>/{status,temperature,humidity,setpoint,mode,program,heating,demand,action}` retained (prefisso da web, predefinito `sveglia`); a ogni connessione si pubblica l'MQTT Discovery sotto `homeassistant/` (climate, sensori, riscaldamento, programma; identificativo dal MAC); comandi `setpoint/set`, `mode/set` (off/heat/auto), `program/set`; i comandi retained sono ignorati. File di esempio openHAB in `docs/openhab/`.
+
+Il BME280 non viene mai abbandonato: se manca o le letture falliscono, il task lo ricollega ogni 5 s.
+
+## Data e ora manuali
+
+Senza internet l'ora si imposta dalle Impostazioni sul display o dal web (`GET/POST /api/time`, `net_set_time()`). Non c'e' batteria tampone: si perde allo spegnimento; con la connessione l'NTP la sovrascrive.
 
 ## OTA
 
@@ -55,13 +69,13 @@ Due slot app (`ota_0`/`ota_1`, 3 MB ciascuno) con rollback attivo. Si aggiorna d
 
 ## WiFi
 
-Provisioning con SoftAP (`espressif/network_provisioning`, app "ESP SoftAP Prov", rete `SVEGLIA_xxxxxx`, sicurezza 1, PoP in `CONFIG_SVEGLIA_PROV_POP`). Il reset del WiFi avviene solo tenendo premuto il pulsante dell'encoder (GPIO21) per 3 s entro 20 s dall'accensione (`main/main.c`, `net_reset_provisioning()`).
+Provisioning con SoftAP (`espressif/network_provisioning`, app "ESP SoftAP Prov", rete `SVEGLIA_xxxxxx`, sicurezza 1, PoP in `CONFIG_SVEGLIA_PROV_POP`). Il reset del WiFi avviene solo tenendo premuto il pulsante su GPIO21 per 3 s entro 20 s dall'accensione (`main/main.c`, `net_reset_provisioning()`).
 
 ## Requisiti UI (da rispettare nelle schermate LVGL)
 
-- Tema scuro con sfondo nero, su tutte le pagine. Niente barre di scorrimento (`LV_SCROLLBAR_MODE_OFF`, pagine non scrollabili).
+- Tema scuro con sfondo nero, su tutte le pagine. Niente barre di scorrimento (`LV_SCROLLBAR_MODE_OFF`, pagine non scrollabili), tranne nelle due pagine di impostazioni (generali e termostato), dove le righe scorrono in verticale in un contenitore con barra.
 - Pagina principale: solo ora, informazioni radio (stazione/stato), abilitazione radio e LED, volume, e i richiami alle altre pagine.
-- Pagine: Home, Radio, LED, Sveglie, Timer (cronometro a sinistra, conto alla rovescia a destra), Termostato (con Calendario e Impostazioni), Impostazioni (inattivita' e luminosita' ridotta). Home e inattivita' mostrano i valori del BME280 e, se attivi, i conteggi del Timer. Barra di richiamo in basso su tutte, con icone (Material Icons generate da `tools/gen_icons.py`, A8 colorate con `image_recolor`); quella della pagina corrente e' verde. Swipe a destra/sinistra tra le pagine, con cambio secco (nessuna transizione). La pagina di inattivita' e quella di sveglia in corso non hanno barra ne' swipe; la modifica di una sveglia ha la barra ma non lo swipe.
+- Pagine: Home, Radio, LED, Sveglie, Timer (cronometro a sinistra, conto alla rovescia a destra), Termostato (con Calendario e Impostazioni), Impostazioni (inattivita' e luminosita' ridotta). Home e inattivita' mostrano i valori del BME280 e, se attivi, i conteggi del Timer. Barra di richiamo in basso su tutte, con icone (Material Icons generate da `tools/gen_icons.py`, A8 colorate con `image_recolor`); quella della pagina corrente e' verde. Swipe a destra/sinistra tra le pagine, con cambio secco (nessuna transizione). Sulle pagine del termostato l'inattivita' non cambia pagina ma abbassa la luminosita' nella fascia oraria. La pagina di inattivita' e quella di sveglia in corso non hanno barra ne' swipe; la modifica di una sveglia ha la barra ma non lo swipe.
 
 ## Da verificare su hardware
 

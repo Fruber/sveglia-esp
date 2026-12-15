@@ -11,12 +11,13 @@
 #include "freertos/task.h"
 #include "net.h"
 #include "nvs.h"
+#include "panels.h"
 
 static const char *TAG = "thermo";
 
 #define FIXED_INFINITE 0xFFFFFFFFu
 #define CFG_V1_SIZE    14              /* dimensione del blob salvato prima di min_cycle */
-#define TEMP_MAX_AGE_MS 300000         /* senza misure valide da 5 minuti: uscita spenta */
+#define TEMP_MAX_AGE_MS 300000         /* senza misure valide da 5 minuti la sonda e' considerata assente */
 
 /* stato che sopravvive al riavvio */
 typedef struct {
@@ -31,7 +32,8 @@ static uint8_t s_sch[TH_PROGS][TH_SLOTS];
 static persist_t s_p;
 static int16_t s_sp = 200;
 static int16_t s_temp;
-static bool s_temp_ok, s_heating;
+static bool s_temp_ok, s_heating;    /* s_heating = richiesta di questo pannello */
+static bool s_out;                   /* uscita: OR delle richieste di tutti i pannelli attivi */
 static int64_t s_temp_ms, s_on_ms = -3600000, s_off_ms = -3600000;
 static int s_slot = -1, s_wd, s_last_key = -1;
 static int s_gpio = -1;                /* uscita attualmente configurata */
@@ -57,7 +59,7 @@ static void set_defaults(void)
     s_cfg.fixed_minutes = 120;
     s_cfg.hyst = 3;
     s_cfg.min_cycle = 2;
-    s_cfg.heat_gpio = -1;
+    s_cfg.heat_gpio = 14;
     s_cfg.heat_active_high = true;
     for (int d = 0; d < TH_PROGS; d++) fill(s_sch[d], 0, TH_SLOTS, TH_LOW);
     for (int d = 0; d < 5; d++) {            /* lun-ven: mattina 06:30-08:30, sera 17:00-22:30 */
@@ -117,10 +119,10 @@ static void mark_dirty(bool cfg, bool sch, bool st)
 
 /* ---------- uscita ---------- */
 
-/* pin liberi da altre funzioni (nessuno e' raggiungibile dai connettori della scheda: vedi README) */
+/* pin liberi da altre funzioni; di quelli sui connettori solo 13 e 14 (J5, lasciati liberi dall'encoder) */
 static bool gpio_allowed(int g)
 {
-    static const int ok[] = {1, 2, 7, 33, 34, 42, 43, 44, 48};
+    static const int ok[] = {1, 2, 7, 13, 14, 33, 34, 42, 43, 44, 48};
     for (size_t i = 0; i < sizeof(ok) / sizeof(ok[0]); i++) {
         if (ok[i] == g) return true;
     }
@@ -136,6 +138,7 @@ static void output_apply_pin(void)
     }
     if (s_cfg.heat_gpio >= 0 && s_gpio != s_cfg.heat_gpio) {
         gpio_reset_pin(s_cfg.heat_gpio);
+        gpio_set_level(s_cfg.heat_gpio, !s_cfg.heat_active_high);   /* a riposo prima di abilitare l'uscita */
         gpio_set_direction(s_cfg.heat_gpio, GPIO_MODE_OUTPUT);
         s_gpio = s_cfg.heat_gpio;
     }
@@ -287,7 +290,8 @@ static void thermo_task(void *arg)
         bool want = s_heating;
         bool forced = !enabled || !s_temp_ok;
         if (forced) {
-            want = false;
+            /* senza sonda: solo Sempre acceso e Manuale (scelti dall'utente) accendono lo stesso */
+            want = !s_temp_ok && (s_p.m2 == TH_M2_FIXED || (s_p.m2 == TH_M2_OFF && s_p.m1 == TH_M1_ON));
         } else if (!s_heating && s_temp <= s_sp - (int)s_cfg.hyst) {
             want = true;
         } else if (s_heating && s_temp >= s_sp) {
@@ -302,9 +306,13 @@ static void thermo_task(void *arg)
             s_heating = want;
             if (want) s_on_ms = now_ms;
             else s_off_ms = now_ms;
-            ESP_LOGI(TAG, "riscaldamento %s (temp %d, setpoint %d)", want ? "ON" : "OFF", s_temp, s_sp);
+            ESP_LOGI(TAG, "richiesta calore %s (temp %d, setpoint %d)", want ? "ON" : "OFF", s_temp, s_sp);
         }
-        output_set(s_heating);
+        panels_set_demand(s_heating);
+        bool out = panels_any_demand();
+        if (out != s_out) ESP_LOGI(TAG, "rele' %s", out ? "ON" : "OFF");
+        s_out = out;
+        output_set(s_out);
 
         /* salvataggio ritardato (2 s dall'ultima modifica) */
         if ((s_dirty_cfg || s_dirty_sch || s_dirty_st) && now_ms - s_dirty_ms >= 2000) nvs_save();
@@ -326,6 +334,7 @@ esp_err_t thermostat_init(void)
     output_apply_pin();
     output_set(false);
     recompute();
+    ESP_ERROR_CHECK(panels_init());
     s_last_key = -1;   /* il primo ciclo riallinea il setpoint quando l'ora e' nota */
     if (xTaskCreate(thermo_task, "thermo", 4096, NULL, 2, NULL) != pdPASS) return ESP_ERR_NO_MEM;
     return ESP_OK;
@@ -340,7 +349,8 @@ void thermostat_get_status(th_status_t *o)
     o->setpoint = s_sp;
     o->temp = s_temp;
     o->temp_ok = s_temp_ok;
-    o->heating = s_heating;
+    o->heating = s_out;
+    o->demand = s_heating;
     o->enabled = is_enabled();
     o->slot = s_slot;
     int src;
@@ -368,6 +378,7 @@ esp_err_t thermostat_set_config(const th_config_t *c)
     s_cfg = *c;
     bme280_set_offset(s_cfg.offset / 10.0f);
     output_apply_pin();
+    output_set(s_out);
     recompute();   /* le temperature dei livelli sono cambiate */
     mark_dirty(true, false, false);
     xSemaphoreGive(s_lock);

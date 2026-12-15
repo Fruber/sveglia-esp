@@ -1,0 +1,17 @@
+// Il testo tra virgolette e' il nome usato da Google: cambialo con la stanza.
+
+Group T1 "Termostato soggiorno" { ga="Thermostat" [ thermostatModes="off=off,heat=heat,auto=auto", thermostatTemperatureRange="5,30" ] }
+Number T1_Temperatura "Temperatura" (T1) { channel="mqtt:topic:casa:termostato1:temperature", ga="thermostatTemperatureAmbient" }
+Number T1_Umidita "Umidita" (T1) { channel="mqtt:topic:casa:termostato1:humidity", ga="thermostatHumidityAmbient" }
+Number T1_Setpoint "Setpoint" (T1) { channel="mqtt:topic:casa:termostato1:setpoint", ga="thermostatTemperatureSetpoint" }
+String T1_Modo "Modo" (T1) { channel="mqtt:topic:casa:termostato1:mode", ga="thermostatMode" }
+String T1_Programma "Programma Termostato soggiorno" { channel="mqtt:topic:casa:termostato1:program" }
+Switch T1_Riscaldamento "Riscaldamento Termostato soggiorno" { channel="mqtt:topic:casa:termostato1:heating" }
+
+Group T2 "Termostato camera" { ga="Thermostat" [ thermostatModes="off=off,heat=heat,auto=auto", thermostatTemperatureRange="5,30" ] }
+Number T2_Temperatura "Temperatura" (T2) { channel="mqtt:topic:casa:termostato2:temperature", ga="thermostatTemperatureAmbient" }
+Number T2_Umidita "Umidita" (T2) { channel="mqtt:topic:casa:termostato2:humidity", ga="thermostatHumidityAmbient" }
+Number T2_Setpoint "Setpoint" (T2) { channel="mqtt:topic:casa:termostato2:setpoint", ga="thermostatTemperatureSetpoint" }
+String T2_Modo "Modo" (T2) { channel="mqtt:topic:casa:termostato2:mode", ga="thermostatMode" }
+String T2_Programma "Programma Termostato camera" { channel="mqtt:topic:casa:termostato2:program" }
+Switch T2_Riscaldamento "Riscaldamento Termostato camera" { channel="mqtt:topic:casa:termostato2:heating" }

@@ -18,10 +18,10 @@
 #define BOARD_PIN_I2S_LRC  35
 #define BOARD_PIN_I2S_DOUT 37
 
-/* Encoder rotativo con pulsante */
-#define BOARD_PIN_ENC_A    14
-#define BOARD_PIN_ENC_B    13
-#define BOARD_PIN_ENC_BTN  21
+/* Pulsante (verso GND, attivo basso): tenuto premuto all'accensione azzera il WiFi */
+#define BOARD_PIN_BTN      21
+/* Uscita riscaldamento (J5 pin 7): pilota il rele' tramite transistor */
+#define BOARD_PIN_HEAT     14
 
 /* microSD (SPI) */
 #define BOARD_PIN_SD_CS    41
@@ -32,7 +32,3 @@
 esp_err_t board_init(void);
 void board_set_backlight(uint8_t percent);
 lv_display_t *board_display(void);
-
-/* Encoder rotativo (A=GPIO14, B=GPIO13) + pulsante (GPIO21, attivo basso).
- * `delta` = passi (quarti di scatto) dall'ultima lettura, con segno; `pressed` = pulsante premuto. */
-void board_encoder_read(int *delta, bool *pressed);

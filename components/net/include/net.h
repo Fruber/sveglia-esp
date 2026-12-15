@@ -14,3 +14,9 @@ bool net_prov_active(void);                 /* true mentre attende il provisioni
 const char *net_prov_service_name(void);    /* nome della rete SoftAP */
 const char *net_prov_pop(void);             /* proof of possession */
 bool net_time_valid(void);
+/* indirizzo IP e potenza del segnale (dBm) della rete a cui si e' connessi; false se non connesso */
+bool net_get_link(char *ip, size_t len, int *rssi);
+bool net_time_synced(void);                 /* true se l'ora e' arrivata da internet (NTP) */
+/* imposta data e ora locali a mano (senza connessione); false se i valori non sono validi.
+ * Senza batteria tampone l'ora si perde allo spegnimento; se torna internet l'NTP la sovrascrive. */
+bool net_set_time(int year, int month, int day, int hour, int minute);

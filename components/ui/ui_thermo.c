@@ -4,6 +4,7 @@
 #include <time.h>
 #include "icons_env.h"
 #include "net.h"
+#include "panels.h"
 #include "thermostat.h"
 #include "ui_internal.h"
 
@@ -129,6 +130,8 @@ static lv_obj_t *make_matrix(lv_obj_t *page, const char *const *map, int x, int 
 
 static lv_obj_t *s_b1, *s_b1_off, *s_b1_cal, *s_b1_fire, *s_pri, *s_pri_sub, *s_sp, *s_now, *s_clock, *s_date, *s_flame;
 static lv_obj_t *s_menu, *s_menu_btn[4];
+/* pulsanti dei pannelli 1 e 2: fiamma rossa = chiede calore, grigia = a riposo, X = disattivato */
+static lv_obj_t *s_pan[2], *s_pan_flame[2], *s_pan_num[2];
 static bars_t s_bars;
 
 static void fmt_t(char *buf, size_t len, int tenths)
@@ -153,8 +156,36 @@ static void b1_update(th_mode1_t m)
     if (m == TH_M1_ON) lv_obj_remove_flag(s_b1_fire, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(s_b1_fire, LV_OBJ_FLAG_HIDDEN);
 }
 
+static void update_panels(void)
+{
+    for (int i = 0; i < 2; i++) {
+        panel_info_t p;
+        panels_get(i + 1, &p);
+        bool hot = p.enabled && p.online && p.demand;
+        lv_obj_set_style_image_recolor(s_pan_flame[i], hot ? lv_palette_main(LV_PALETTE_RED) : lv_palette_darken(LV_PALETTE_GREY, 1), 0);
+        lv_obj_set_style_image_opa(s_pan_flame[i], p.online ? LV_OPA_COVER : LV_OPA_30, 0);   /* sbiadita = non raggiungibile */
+        char t[16];
+        if (p.enabled) snprintf(t, sizeof(t), "%d", i + 1);
+        else snprintf(t, sizeof(t), "%d" LV_SYMBOL_CLOSE, i + 1);
+        set_if_changed(s_pan_num[i], t);
+        lv_color_t bd = !p.enabled ? lv_palette_darken(LV_PALETTE_GREY, 3)
+                        : i + 1 == panels_id() ? lv_color_white() : lv_palette_main(LV_PALETTE_BLUE);
+        lv_obj_set_style_border_color(s_pan[i], bd, 0);
+    }
+}
+
+static void pan_cb(lv_event_t *e)
+{
+    int id = (int)(intptr_t)lv_event_get_user_data(e);
+    panel_info_t p;
+    panels_get(id, &p);
+    panels_set_enabled(id, !p.enabled);
+    update_panels();
+}
+
 static void refresh_main(void)
 {
+    update_panels();
     th_status_t st;
     thermostat_get_status(&st);
     b1_update(st.m1);
@@ -371,25 +402,43 @@ static void build_main(lv_obj_t *page)
     lv_obj_set_width(s_pri_sub, 110);
     lv_obj_align(s_pri_sub, LV_ALIGN_TOP_LEFT, 80, 34);
 
-    lv_obj_t *dn = make_btn(page, LV_SYMBOL_MINUS, 70, 92, 76, 54);
+    lv_obj_t *dn = make_btn(page, LV_SYMBOL_MINUS, 52, 92, 76, 54);
     lv_obj_add_event_cb(dn, sp_step_cb, LV_EVENT_SHORT_CLICKED, (void *)(intptr_t)-1);
     lv_obj_add_event_cb(dn, sp_step_cb, LV_EVENT_LONG_PRESSED_REPEAT, (void *)(intptr_t)-1);
-    lv_obj_t *up = make_btn(page, LV_SYMBOL_PLUS, 334, 92, 76, 54);
+    lv_obj_t *up = make_btn(page, LV_SYMBOL_PLUS, 316, 92, 76, 54);
     lv_obj_add_event_cb(up, sp_step_cb, LV_EVENT_SHORT_CLICKED, (void *)(intptr_t)1);
     lv_obj_add_event_cb(up, sp_step_cb, LV_EVENT_LONG_PRESSED_REPEAT, (void *)(intptr_t)1);
     s_sp = ui_new_label(page, "--", &lv_font_montserrat_48, lv_color_white());
     lv_obj_set_width(s_sp, 170);
     lv_obj_set_style_text_align(s_sp, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(s_sp, LV_ALIGN_TOP_LEFT, 155, 95);
+    lv_obj_align(s_sp, LV_ALIGN_TOP_LEFT, 137, 95);
     s_now = ui_new_label(page, "", &lv_font_montserrat_20, lv_palette_main(LV_PALETTE_GREY));
     lv_obj_set_width(s_now, 300);
     lv_obj_set_style_text_align(s_now, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(s_now, LV_ALIGN_TOP_MID, 0, 152);
+    lv_obj_align(s_now, LV_ALIGN_TOP_MID, -18, 152);
 
     bars_create(&s_bars, page, 24, 244, 14, 30, 58, 6);
     lv_obj_add_flag(s_bars.obj, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_bars.obj, menu_open_cb, LV_EVENT_CLICKED, NULL);
     hour_labels(page, 24, 247);
+
+    for (int i = 0; i < 2; i++) {
+        lv_obj_t *b = lv_button_create(page);
+        lv_obj_set_size(b, 64, 46);
+        lv_obj_set_pos(b, 408, 58 + i * 52);
+        lv_obj_set_style_bg_color(b, lv_color_black(), 0);
+        lv_obj_set_style_border_width(b, 2, 0);
+        lv_obj_set_style_shadow_width(b, 0, 0);
+        lv_obj_set_style_pad_all(b, 0, 0);
+        s_pan[i] = b;
+        s_pan_flame[i] = icon_on_button(b, &icon_heat_28);
+        lv_obj_align(s_pan_flame[i], LV_ALIGN_LEFT_MID, 4, 0);
+        s_pan_num[i] = lv_label_create(b);
+        lv_obj_set_style_text_font(s_pan_num[i], &lv_font_montserrat_20, 0);
+        lv_label_set_text(s_pan_num[i], "");
+        lv_obj_align(s_pan_num[i], LV_ALIGN_RIGHT_MID, -5, 0);
+        lv_obj_add_event_cb(b, pan_cb, LV_EVENT_SHORT_CLICKED, (void *)(intptr_t)(i + 1));
+    }
 
     build_menu(page);
 
@@ -399,7 +448,7 @@ static void build_main(lv_obj_t *page)
 
 /* ---------- impostazioni ---------- */
 
-enum { F_HIGH, F_LOW, F_FROST, F_FSP, F_FMIN, F_HYST, F_CYCLE, F_OFF, NFIELDS };
+enum { F_HIGH, F_LOW, F_FROST, F_FSP, F_FMIN, F_HYST, F_CYCLE, F_OFF, F_ID, NFIELDS };
 
 static th_config_t s_cfg;
 static lv_obj_t *s_val[NFIELDS];
@@ -419,6 +468,7 @@ static void cfg_text(int f, char *buf, size_t len)
         break;
     case F_HYST: snprintf(buf, len, "%d.%d C", s_cfg.hyst / 10, s_cfg.hyst % 10); break;
     case F_CYCLE: snprintf(buf, len, "%u min", (unsigned)s_cfg.min_cycle); break;
+    case F_ID: snprintf(buf, len, "%d", panels_id()); break;
     default: snprintf(buf, len, "%s%d.%d C", s_cfg.offset < 0 ? "-" : "+", abs(s_cfg.offset) / 10, abs(s_cfg.offset) % 10); break;
     }
 }
@@ -448,6 +498,11 @@ static void cfg_step_cb(lv_event_t *e)
     intptr_t ud = (intptr_t)lv_event_get_user_data(e);
     int f = (int)(ud >> 1), dir = (ud & 1) ? 1 : -1;
     bool big = lv_event_get_code(e) == LV_EVENT_LONG_PRESSED_REPEAT;
+    if (f == F_ID) {   /* non fa parte della configurazione del termostato: si applica subito */
+        panels_set_id(clampi(panels_id() + dir, 1, PANELS_MAX));
+        update_cfg_widgets();
+        return;
+    }
     switch (f) {
     case F_HIGH: s_cfg.t_high = (int16_t)clampi(s_cfg.t_high + dir * 5, 50, 300); break;
     case F_LOW: s_cfg.t_low = (int16_t)clampi(s_cfg.t_low + dir * 5, 50, 300); break;
@@ -480,7 +535,7 @@ static void back_cb(lv_event_t *e) { lv_screen_load(s_ed_page); }
 static void build_settings(lv_obj_t *page)
 {
     static const char *const NAMES[NFIELDS] = {"Alta", "Bassa", "Antigelo", "T. fissa", "Durata T.fissa", "Isteresi",
-                                               "Tempo minimo", "Corr. sonda"};
+                                               "Tempo minimo", "Corr. sonda", "ID pannello"};
     ui_add_title(page, "Impostazioni");
     lv_obj_t *back = make_btn(page, LV_SYMBOL_LEFT, 8, 6, 60, 34);
     lv_obj_add_event_cb(back, back_cb, LV_EVENT_CLICKED, NULL);
@@ -655,7 +710,7 @@ void ui_thermo_flame_update(lv_obj_t *flame)
 {
     th_status_t st;
     thermostat_get_status(&st);
-    if (st.m1 == TH_M1_OFF) {
+    if (st.m1 == TH_M1_OFF && !st.heating) {
         if (!lv_obj_has_flag(flame, LV_OBJ_FLAG_HIDDEN)) lv_obj_add_flag(flame, LV_OBJ_FLAG_HIDDEN);
         return;
     }
@@ -665,6 +720,12 @@ void ui_thermo_flame_update(lv_obj_t *flame)
 }
 
 /* ---------- ingresso ---------- */
+
+bool ui_thermo_is_active(void)
+{
+    lv_obj_t *s = lv_screen_active();
+    return s == s_main || s == s_set_page || s == s_ed_page;
+}
 
 void ui_thermo_build(lv_obj_t *page)
 {

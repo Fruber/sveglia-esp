@@ -43,12 +43,23 @@
   .heat.on { background:#16a34a; } .heat.off { background:#374151; }
   .grid2 { display:grid; grid-template-columns:1fr 90px; gap:6px 10px; align-items:center; }
   .grid2 input { margin:0; width:90px; }
+  nav { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:16px; }
+  nav button { background:transparent; border:1px solid var(--line); }
+  nav button.on { background:var(--acc); border-color:var(--acc); }
+  section[data-tab]:not(.show) { display:none; }
 </style>
 </head>
 <body>
-<h1>Radiosveglia</h1>
+<h1 id="title">Radiosveglia</h1>
+<nav id="tabs">
+  <button data-t="termo">Termostato</button>
+  <button data-t="radio">Radio e MP3</button>
+  <button data-t="sveglie">Sveglie</button>
+  <button data-t="schermo">Schermo e LED</button>
+  <button data-t="sistema">Sistema</button>
+</nav>
 
-<section>
+<section data-tab="radio">
   <h2>File MP3</h2>
   <div id="sdwarn" class="warn"></div>
   <ul id="files"></ul>
@@ -56,7 +67,7 @@
   <div id="prog"></div>
 </section>
 
-<section>
+<section data-tab="radio">
   <h2>Radio</h2>
   <ul id="radios"></ul>
   <form id="rf">
@@ -67,26 +78,27 @@
   <small>Sono supportati stream MP3 (http o https).</small>
 </section>
 
-<section>
+<section data-tab="sveglie">
   <h2>Sveglie</h2>
   <div id="alarms"></div>
 </section>
 
-<section>
+<section data-tab="schermo">
   <h2>Schermo</h2>
   <label>Inattivit&agrave; (minuti, 0 = mai) <input type="number" id="idle" min="0" max="240" style="width:80px"></label>
-  <p><small>Dopo questo tempo senza tocchi n&eacute; movimenti dell'encoder mostra solo ora, data e prossima sveglia. Qualsiasi tocco, l'encoder o una sveglia riportano alla pagina principale.</small></p>
+  <p><small>Dopo questo tempo senza tocchi mostra solo ora, data e prossima sveglia. Qualsiasi tocco o una sveglia riportano alla pagina principale.</small></p>
   <label><input type="checkbox" id="dimon"> abbassa la luminosit&agrave; nella pagina di inattivit&agrave;</label>
   <div class="row" style="margin-top:8px">dalle <input type="time" id="ds"> alle <input type="time" id="de">
     luminosit&agrave; <input type="range" id="lvl" min="1" max="100"> <span id="lvlv"></span></div>
-  <small>Fuori da questa fascia, e in tutte le altre pagine, la luminosit&agrave; &egrave; al 100%.</small>
+  <small>Sulle pagine del termostato la scheda non passa all'inattivit&agrave;: abbassa soltanto la luminosit&agrave;. Fuori da questa fascia, e nelle altre pagine, la luminosit&agrave; &egrave; al 100%.</small>
   <div class="row" style="margin-top:8px"><button id="setsave">Salva</button> <small id="setmsg"></small></div>
 </section>
 
-<section>
+<section data-tab="termo">
   <h2>Termostato <span id="th-heat" class="heat off">spento</span></h2>
   <div class="row"><span>Base</span>
     <div class="seg" id="th-m1"><button data-v="0">Off</button><button data-v="1">Settimanale</button><button data-v="2">On</button></div></div>
+  <div class="row" style="margin-top:8px"><span>Pannelli</span> <button id="th-p1">1</button> <button id="th-p2">2</button> <small id="th-pinfo"></small></div>
   <div class="row" style="margin-top:8px"><span>Programmi temporanei</span>
     <div class="seg" id="th-m2"><button data-v="0">Disattiva</button><button data-v="1">P1</button><button data-v="2">P2</button><button data-v="3">Manuale</button></div></div>
   <div class="row" style="justify-content:center;margin:10px 0 0">
@@ -110,14 +122,40 @@
     <label for="c-fmin">T. fissa durata (min, 0 = mai)</label><input type="number" id="c-fmin" step="30" min="0" max="4320">
     <label for="c-hyst">Isteresi (&deg;C)</label><input type="number" id="c-hyst" step="0.1" min="0.1" max="2">
     <label for="c-cyc">Tempo minimo acceso/spento (min)</label><input type="number" id="c-cyc" step="1" min="0" max="30">
+    <label for="c-id">ID di questo pannello (1-4)</label><input type="number" id="c-id" step="1" min="1" max="4">
     <label for="c-off">Correzione sonda (&deg;C)</label><input type="number" id="c-off" step="0.1" min="-5" max="5">
-    <label for="c-gpio">Uscita relay (GPIO, -1 = nessuna)</label><input type="number" id="c-gpio" step="1" min="-1" max="48">
+    <label for="c-gpio">Uscita rel&egrave; (GPIO, 14 = J5 pin 7, -1 = nessuna)</label><input type="number" id="c-gpio" step="1" min="-1" max="48">
   </div>
   <label><input type="checkbox" id="c-ah"> uscita attiva alta</label>
   <div class="row" style="margin-top:8px"><button id="c-save">Salva</button> <small id="c-msg"></small></div>
 </section>
 
-<section>
+<section data-tab="sistema">
+  <h2>Nome in rete</h2>
+  <input id="dv-name" maxlength="31" placeholder="es. termostato-sala">
+  <div class="row"><button id="dv-save">Salva nome</button> <small id="dv-msg"></small></div>
+  <small>Lettere, numeri e trattini. La pagina diventa <span id="dv-url"></span>. Vuoto = nome predefinito.</small>
+</section>
+
+<section data-tab="sistema">
+  <h2>MQTT (openHAB) <small id="mq-state"></small></h2>
+  <input id="mq-host" maxlength="63" placeholder="Indirizzo del broker (vuoto = disattivato)">
+  <input id="mq-prefix" maxlength="31" placeholder="Prima parte del topic (predefinito: sveglia)">
+  <div class="row">Porta <input type="number" id="mq-port" min="1" max="65535" style="width:100px"></div>
+  <input id="mq-user" maxlength="31" placeholder="Utente (facoltativo)" autocomplete="off">
+  <input id="mq-pass" type="password" maxlength="63" placeholder="Password" autocomplete="new-password" style="width:100%;margin-bottom:8px">
+  <div class="row"><button id="mq-save">Salva MQTT</button> <small id="mq-msg"></small></div>
+  <small>Topic: <span id="mq-topic"></span></small>
+</section>
+
+<section data-tab="sistema">
+  <h2>Data e ora</h2>
+  <div class="row"><input type="date" id="tdate"> <input type="time" id="ttime"></div>
+  <div class="row" style="margin-top:8px"><button id="tset">Imposta</button> <button id="tnow">Usa l'ora di questo dispositivo</button> <small id="tmsg"></small></div>
+  <small>Serve solo senza connessione a internet: quando c'&egrave;, l'ora arriva da sola e sovrascrive quella manuale. Allo spegnimento l'ora manuale si perde.</small>
+</section>
+
+<section data-tab="sistema">
   <h2>Firmware</h2>
   <div id="fwinfo"><small>...</small></div>
   <input type="password" id="otapw" placeholder="Password aggiornamento" autocomplete="off">
@@ -126,7 +164,7 @@
   <progress id="fwbar" max="100" value="0" hidden></progress>
 </section>
 
-<section>
+<section data-tab="schermo">
   <h2>LED</h2>
   <div class="row">
     <input type="color" id="col" value="#ffffff">
@@ -363,7 +401,15 @@ async function loadThermo() {
   [...$('th-m1').children].forEach(b => b.classList.toggle('on', Number(b.dataset.v) === d.m1));
   [...$('th-m2').children].forEach(b => b.classList.toggle('on', Number(b.dataset.v) === d.m2));
   $('th-sp').textContent = fix1(d.setpoint) + ' °C';
-  $('th-heat').textContent = !d.enabled ? 'spento' : d.heating ? 'riscalda' : 'in attesa';
+  $('th-heat').textContent = d.heating ? 'riscalda' : !d.enabled ? 'spento' : 'in attesa';
+  for (const k of [1, 2]) {
+    const p = d.panels[k - 1], b = $('th-p' + k);
+    b.dataset.on = p.enabled ? '1' : '';
+    b.textContent = k + (!p.enabled ? ' disattivato' : !p.online ? ' assente' : p.demand ? ' \u{1F525}' : ' a riposo');
+    b.style.background = !p.enabled ? 'transparent' : p.online && p.demand ? '#dc2626' : '#374151';
+    b.style.border = '1px solid ' + (k === d.panel_id ? '#fff' : '#555');
+  }
+  $('th-pinfo').textContent = 'questo \u00e8 il pannello ' + d.panel_id + (d.id_conflict ? ' - ATTENZIONE: un altro pannello ha lo stesso ID' : '');
   $('th-heat').className = 'heat ' + (d.heating ? 'on' : 'off');
   $('th-info').textContent = d.desc + ' · ' + (d.temp_ok ? 'ora ' + fix1(d.temp) + ' °C' : 'sonda non disponibile')
     + (d.fixed_left_min > 0 ? ' · restano ' + d.fixed_left_min + ' min' : '');
@@ -371,7 +417,7 @@ async function loadThermo() {
     thCfgLoaded = true;
     $('c-high').value = fix1(d.t_high); $('c-low').value = fix1(d.t_low); $('c-frost').value = fix1(d.t_frost);
     $('c-fsp').value = fix1(d.fixed_sp); $('c-fmin').value = d.fixed_minutes; $('c-hyst').value = fix1(d.hyst);
-    $('c-cyc').value = d.min_cycle; $('c-off').value = fix1(d.offset); $('c-gpio').value = d.heat_gpio; $('c-ah').checked = d.heat_active_high;
+    $('c-id').value = d.panel_id; $('c-cyc').value = d.min_cycle; $('c-off').value = fix1(d.offset); $('c-gpio').value = d.heat_gpio; $('c-ah').checked = d.heat_active_high;
   }
   // grafico del profilo attivo: oggi se settimanale, P1/P2 se attivi
   let src = d.m2 === 1 ? prof[7] : d.m2 === 2 ? prof[8] : (d.m2 === 0 && d.m1 === 1 ? prof[(new Date().getDay() + 6) % 7] : null);
@@ -386,13 +432,14 @@ async function thPost(o) { try { await api('/api/thermo', {method:'POST', body: 
 $('th-m1').addEventListener('click', e => { const b = e.target.closest('button'); if (b) thPost({m1: Number(b.dataset.v)}); });
 $('th-m2').addEventListener('click', e => { const b = e.target.closest('button'); if (b) thPost({m2: Number(b.dataset.v)}); });
 function bump(dv) { const v = parseFloat($('th-sp').textContent); if (!isNaN(v)) thPost({setpoint: Math.round((v + dv) * 10) / 10}); }
+for (const k of [1, 2]) $('th-p' + k).addEventListener('click', () => thPost({panel: {id: k, enabled: !$('th-p' + k).dataset.on}}));
 $('th-dn').addEventListener('click', () => bump(-0.5));
 $('th-up').addEventListener('click', () => bump(0.5));
 $('c-save').addEventListener('click', async () => {
   const n = id => Number($(id).value);
   try {
     await api('/api/thermo', {method:'POST', body: JSON.stringify({t_high: n('c-high'), t_low: n('c-low'), t_frost: n('c-frost'),
-      fixed_sp: n('c-fsp'), fixed_minutes: n('c-fmin'), hyst: n('c-hyst'), min_cycle: n('c-cyc'), offset: n('c-off'), heat_gpio: n('c-gpio'),
+      fixed_sp: n('c-fsp'), fixed_minutes: n('c-fmin'), hyst: n('c-hyst'), min_cycle: n('c-cyc'), panel_id: n('c-id'), offset: n('c-off'), heat_gpio: n('c-gpio'),
       heat_active_high: $('c-ah').checked})});
     $('c-msg').textContent = 'salvato';
   } catch (x) { $('c-msg').textContent = 'errore: ' + x.message; }
@@ -400,7 +447,62 @@ $('c-save').addEventListener('click', async () => {
 });
 loadSched().then(loadThermo); setInterval(loadThermo, 5000);
 
-loadFiles(); loadRadios(); loadLed(); loadInfo(); loadSettings();
+async function loadTime() {
+  const d = await api('/api/time');
+  $('tdate').value = d.date; $('ttime').value = d.time;
+  $('tmsg').textContent = !d.valid ? 'ora non impostata' : d.synced ? 'sincronizzata da internet' : 'non sincronizzata';
+}
+async function setTime(date, time) {
+  if (!date || !time) { $('tmsg').textContent = 'indica data e ora'; return; }
+  try {
+    await api('/api/time', {method:'POST', body: JSON.stringify({date, time})});
+    await loadTime();
+    $('tmsg').textContent = 'impostata';
+  } catch (x) { $('tmsg').textContent = 'errore: ' + x.message; }
+}
+$('tset').addEventListener('click', () => setTime($('tdate').value, $('ttime').value));
+$('tnow').addEventListener('click', () => {
+  const n = new Date(), p = v => String(v).padStart(2, '0');
+  setTime(n.getFullYear() + '-' + p(n.getMonth() + 1) + '-' + p(n.getDate()), p(n.getHours()) + ':' + p(n.getMinutes()));
+});
+
+async function loadDevice(fill) {
+  const d = await api('/api/device');
+  $('title').textContent = document.title = d.name;
+  $('dv-url').textContent = 'http://' + d.name + '.local/';
+  $('mq-topic').textContent = d.mqtt_prefix + '/' + d.name + '/...';
+  $('mq-state').textContent = !d.mqtt_host ? 'disattivato' : d.mqtt_connected ? 'connesso' : 'non connesso';
+  if (fill) {
+    $('dv-name').value = d.name; $('mq-host').value = d.mqtt_host; $('mq-prefix').value = d.mqtt_prefix; $('mq-port').value = d.mqtt_port; $('mq-user').value = d.mqtt_user;
+    $('mq-pass').placeholder = d.mqtt_pass_set ? 'Password salvata (scrivi per cambiarla)' : 'Password';
+  }
+}
+async function saveDevice(body, msg) {
+  try {
+    await api('/api/device', {method:'POST', body: JSON.stringify(body)});
+    $(msg).textContent = 'salvato';
+    await loadDevice(true);
+  } catch (x) { $(msg).textContent = 'errore: ' + x.message; }
+}
+$('dv-save').addEventListener('click', () => saveDevice({name: $('dv-name').value.trim()}, 'dv-msg'));
+$('mq-save').addEventListener('click', () => {
+  const body = {mqtt_prefix: $('mq-prefix').value.trim(), mqtt_host: $('mq-host').value.trim(), mqtt_port: Number($('mq-port').value), mqtt_user: $('mq-user').value};
+  if ($('mq-pass').value) body.mqtt_pass = $('mq-pass').value;
+  $('mq-pass').value = '';
+  saveDevice(body, 'mq-msg');
+});
+function showTab(t) {
+  if (![...$('tabs').children].some(b => b.dataset.t === t)) t = 'termo';
+  [...$('tabs').children].forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  document.querySelectorAll('section[data-tab]').forEach(x => x.classList.toggle('show', x.dataset.tab === t));
+  history.replaceState(null, '', '#' + t);
+}
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) showTab(b.dataset.t); });
+showTab(location.hash.slice(1));
+
+loadDevice(true); setInterval(() => loadDevice(false), 5000);
+
+loadFiles(); loadRadios(); loadLed(); loadInfo(); loadSettings(); loadTime();
 </script>
 </body>
 </html>

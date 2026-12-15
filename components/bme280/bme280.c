@@ -87,31 +87,78 @@ static float comp_hum(int32_t adc)
     return (v >> 12) / 1024.0f;
 }
 
+static i2c_master_bus_handle_t s_bus;
+
+static void disconnect(void)
+{
+    s_valid = false;
+    if (s_dev) i2c_master_bus_rm_device(s_dev);
+    s_dev = NULL;
+    i2c_master_bus_reset(s_bus);   /* libera le linee se il sensore e' rimasto a meta' di un trasferimento */
+}
+
+/* cerca il sensore (0x76 o 0x77, chip ID 0x60 = BME280), legge la calibrazione e lo configura */
+static bool try_connect(void)
+{
+    static const uint8_t addrs[2] = {0x76, 0x77};
+    for (int i = 0; i < 2; i++) {
+        i2c_device_config_t dc = {
+            .dev_addr_length = I2C_ADDR_BIT_LEN_7,
+            .device_address = addrs[i],
+            .scl_speed_hz = 100000,
+        };
+        if (i2c_master_bus_add_device(s_bus, &dc, &s_dev) != ESP_OK) continue;
+        uint8_t id = 0;
+        if (rd(0xD0, &id, 1) == ESP_OK && id == 0x60 && load_calibration() == ESP_OK &&
+            wr(0xF2, 0x01) == ESP_OK &&   /* umidita' x1 (prima di ctrl_meas) */
+            wr(0xF5, 0xA0) == ESP_OK &&   /* standby 1 s, filtro spento */
+            wr(0xF4, 0x4F) == ESP_OK) {   /* temperatura x2, pressione x4, modo normale */
+            ESP_LOGI(TAG, "BME280 collegato a 0x%02x", addrs[i]);
+            vTaskDelay(pdMS_TO_TICKS(100));   /* attesa della prima misura */
+            return true;
+        }
+        disconnect();
+    }
+    return false;
+}
+
+static bool read_sample(void)
+{
+    uint8_t d[8];
+    if (rd(0xF7, d, sizeof(d)) != ESP_OK) return false;
+    int32_t adc_p = (d[0] << 12) | (d[1] << 4) | (d[2] >> 4);
+    int32_t adc_t = (d[3] << 12) | (d[4] << 4) | (d[5] >> 4);
+    int32_t adc_h = (d[6] << 8) | d[7];
+    if (adc_t == 0x80000) return false;   /* nessuna misura: il sensore si e' riavviato e va riconfigurato */
+    float t = comp_temp(adc_t);   /* aggiorna t_fine: va chiamata per prima */
+    float p = comp_press(adc_p);
+    float h = comp_hum(adc_h);
+    s_t = t;
+    s_p = p;
+    s_h = h;
+    s_valid = true;
+    return true;
+}
+
+/* non rinuncia mai: un contatto incerto all'avvio o durante il funzionamento si recupera da solo */
 static void bme280_task(void *arg)
 {
+    int errors = 0;
     for (;;) {
-        uint8_t d[8];
-        if (rd(0xF7, d, sizeof(d)) == ESP_OK) {
-            int32_t adc_p = (d[0] << 12) | (d[1] << 4) | (d[2] >> 4);
-            int32_t adc_t = (d[3] << 12) | (d[4] << 4) | (d[5] >> 4);
-            int32_t adc_h = (d[6] << 8) | d[7];
-            float t = comp_temp(adc_t);   /* aggiorna t_fine: va chiamata per prima */
-            float p = comp_press(adc_p);
-            float h = comp_hum(adc_h);
-            s_t = t;
-            s_p = p;
-            s_h = h;
-            s_valid = true;
-        } else {
-            s_valid = false;
-        }
         vTaskDelay(pdMS_TO_TICKS(5000));
+        if (!s_dev && !try_connect()) continue;
+        if (read_sample()) {
+            errors = 0;
+        } else if (++errors >= 2) {
+            ESP_LOGW(TAG, "letture fallite: ricollego il sensore");
+            errors = 0;
+            disconnect();
+        }
     }
 }
 
 esp_err_t bme280_init(void)
 {
-    i2c_master_bus_handle_t bus = NULL;
     i2c_master_bus_config_t bc = {
         .i2c_port = I2C_NUM_0,
         .sda_io_num = BME280_PIN_SDA,
@@ -120,34 +167,14 @@ esp_err_t bme280_init(void)
         .glitch_ignore_cnt = 7,
         .flags.enable_internal_pullup = true,
     };
-    esp_err_t e = i2c_new_master_bus(&bc, &bus);
+    esp_err_t e = i2c_new_master_bus(&bc, &s_bus);
     if (e != ESP_OK) return e;
 
-    /* indirizzo 0x76 o 0x77: si prova con il chip ID (0x60 = BME280) */
-    static const uint8_t addrs[2] = {0x76, 0x77};
-    for (int i = 0; i < 2; i++) {
-        i2c_device_config_t dc = {
-            .dev_addr_length = I2C_ADDR_BIT_LEN_7,
-            .device_address = addrs[i],
-            .scl_speed_hz = 100000,
-        };
-        if (i2c_master_bus_add_device(bus, &dc, &s_dev) != ESP_OK) continue;
-        uint8_t id = 0;
-        if (rd(0xD0, &id, 1) == ESP_OK && id == 0x60) {
-            ESP_LOGI(TAG, "BME280 trovato a 0x%02x", addrs[i]);
-            if (load_calibration() != ESP_OK) return ESP_FAIL;
-            wr(0xF2, 0x01);   /* umidita' x1 (prima di ctrl_meas) */
-            wr(0xF5, 0xA0);   /* standby 1 s, filtro spento */
-            wr(0xF4, 0x4F);   /* temperatura x2, pressione x4, modo normale */
-            xTaskCreate(bme280_task, "bme280", 3072, NULL, 1, NULL);
-            return ESP_OK;
-        }
-        i2c_master_bus_rm_device(s_dev);
-        s_dev = NULL;
-    }
-    ESP_LOGW(TAG, "BME280 non trovato (SDA %d, SCL %d)", BME280_PIN_SDA, BME280_PIN_SCL);
-    i2c_del_master_bus(bus);
-    return ESP_ERR_NOT_FOUND;
+    bool found = try_connect();
+    if (found) read_sample();
+    else ESP_LOGW(TAG, "BME280 non trovato (SDA %d, SCL %d): riprovo ogni 5 s", BME280_PIN_SDA, BME280_PIN_SCL);
+    if (xTaskCreate(bme280_task, "bme280", 3072, NULL, 1, NULL) != pdPASS) return ESP_ERR_NO_MEM;
+    return found ? ESP_OK : ESP_ERR_NOT_FOUND;
 }
 
 bool bme280_get(float *temp_c, float *hum_pct, float *press_hpa)

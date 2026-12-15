@@ -2,11 +2,14 @@
 #include <ctype.h>
 #include <errno.h>
 #include <stdio.h>
+#include <time.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include "alarms.h"
 #include "bme280.h"
+#include "net.h"
+#include "panels.h"
 #include "thermostat.h"
 #include "audio.h"
 #include "cJSON.h"
@@ -23,6 +26,7 @@
 #include "mdns.h"
 #include "media.h"
 #include "radios.h"
+#include "remote.h"
 #include "settings.h"
 #include "sdcard.h"
 
@@ -363,6 +367,20 @@ static cJSON *thermo_json(void)
     cJSON_AddBoolToObject(o, "temp_ok", st.temp_ok);
     cJSON_AddNumberToObject(o, "temp", st.temp / 10.0);
     cJSON_AddBoolToObject(o, "heating", st.heating);
+    cJSON_AddBoolToObject(o, "demand", st.demand);
+    cJSON_AddNumberToObject(o, "panel_id", panels_id());
+    cJSON_AddBoolToObject(o, "id_conflict", panels_id_conflict());
+    cJSON *arr = cJSON_AddArrayToObject(o, "panels");
+    for (int id = 1; id <= PANELS_MAX; id++) {
+        panel_info_t pi;
+        panels_get(id, &pi);
+        cJSON *p = cJSON_CreateObject();
+        cJSON_AddNumberToObject(p, "id", id);
+        cJSON_AddBoolToObject(p, "online", pi.online);
+        cJSON_AddBoolToObject(p, "demand", pi.demand);
+        cJSON_AddBoolToObject(p, "enabled", pi.enabled);
+        cJSON_AddItemToArray(arr, p);
+    }
     cJSON_AddBoolToObject(o, "enabled", st.enabled);
     cJSON_AddNumberToObject(o, "slot", st.slot);
     cJSON_AddNumberToObject(o, "level", st.level);
@@ -414,6 +432,14 @@ static esp_err_t thermo_post_h(httpd_req_t *req)
     it = cJSON_GetObjectItem(j, "heat_active_high");
     if (cJSON_IsBool(it)) { c.heat_active_high = cJSON_IsTrue(it); cfg_changed = true; }
     if (cfg_changed) err = thermostat_set_config(&c);
+    it = cJSON_GetObjectItem(j, "panel_id");
+    if (err == ESP_OK && cJSON_IsNumber(it) && !panels_set_id(it->valueint)) err = ESP_ERR_INVALID_ARG;
+    it = cJSON_GetObjectItem(j, "panel");   /* {"id":2,"enabled":false} */
+    if (err == ESP_OK && it) {
+        const cJSON *pid = cJSON_GetObjectItem(it, "id"), *en = cJSON_GetObjectItem(it, "enabled");
+        if (cJSON_IsNumber(pid) && cJSON_IsBool(en)) panels_set_enabled(pid->valueint, cJSON_IsTrue(en));
+        else err = ESP_ERR_INVALID_ARG;
+    }
     if (err == ESP_OK) {
         it = cJSON_GetObjectItem(j, "m1");
         if (cJSON_IsNumber(it) && it->valuedouble >= 0 && it->valuedouble <= TH_M1_ON) thermostat_set_mode1((th_mode1_t)it->valueint);
@@ -660,13 +686,116 @@ static esp_err_t settings_post_h(httpd_req_t *req)
     return send_ok(req);
 }
 
+/* ---------- data e ora ---------- */
+
+static esp_err_t time_get_h(httpd_req_t *req)
+{
+    cJSON *o = cJSON_CreateObject();
+    bool valid = net_time_valid();
+    char date[16] = "", clock[8] = "";
+    if (valid) {
+        time_t now = time(NULL);
+        struct tm tm;
+        localtime_r(&now, &tm);
+        strftime(date, sizeof(date), "%Y-%m-%d", &tm);
+        strftime(clock, sizeof(clock), "%H:%M", &tm);
+    }
+    cJSON_AddBoolToObject(o, "valid", valid);
+    cJSON_AddBoolToObject(o, "synced", net_time_synced());
+    cJSON_AddStringToObject(o, "date", date);
+    cJSON_AddStringToObject(o, "time", clock);
+    return send_json(req, o);
+}
+
+/* body: {"date":"AAAA-MM-GG","time":"HH:MM"} (ora locale) */
+static esp_err_t time_post_h(httpd_req_t *req)
+{
+    cJSON *j = read_json_body(req);
+    if (!j) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "JSON non valido");
+    const cJSON *d = cJSON_GetObjectItem(j, "date"), *t = cJSON_GetObjectItem(j, "time");
+    int y, mo, day, h, mi;
+    bool ok = cJSON_IsString(d) && cJSON_IsString(t) && sscanf(d->valuestring, "%d-%d-%d", &y, &mo, &day) == 3 &&
+              sscanf(t->valuestring, "%d:%d", &h, &mi) == 2 && net_set_time(y, mo, day, h, mi);
+    cJSON_Delete(j);
+    if (!ok) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "data o ora non valida");
+    return send_ok(req);
+}
+
+/* ---------- dispositivo e MQTT ---------- */
+
+static void apply_name(void)
+{
+    char name[REMOTE_NAME_MAX];
+    remote_get_name(name, sizeof(name));
+    mdns_hostname_set(name);          /* http://<nome>.local/ */
+    mdns_instance_name_set(name);
+    esp_netif_t *sta = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+    if (sta) esp_netif_set_hostname(sta, name);   /* il router lo vede al prossimo collegamento */
+}
+
+static esp_err_t device_get_h(httpd_req_t *req)
+{
+    char name[REMOTE_NAME_MAX];
+    remote_mqtt_t m;
+    remote_get_name(name, sizeof(name));
+    remote_get_mqtt(&m);
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "name", name);
+    cJSON_AddStringToObject(o, "mqtt_host", m.host);
+    char prefix[REMOTE_PREFIX_MAX];
+    remote_get_prefix(prefix, sizeof(prefix));
+    cJSON_AddStringToObject(o, "mqtt_prefix", prefix);
+    cJSON_AddNumberToObject(o, "mqtt_port", m.port);
+    cJSON_AddStringToObject(o, "mqtt_user", m.user);
+    cJSON_AddBoolToObject(o, "mqtt_pass_set", m.pass[0] != 0);   /* la password non si rilegge */
+    cJSON_AddBoolToObject(o, "mqtt_connected", remote_mqtt_connected());
+    return send_json(req, o);
+}
+
+static bool copy_field(const cJSON *j, const char *key, char *out, size_t len)
+{
+    const cJSON *v = cJSON_GetObjectItem(j, key);
+    if (!v) return true;
+    if (!cJSON_IsString(v) || strlen(v->valuestring) >= len) return false;
+    strcpy(out, v->valuestring);
+    return true;
+}
+
+/* body (tutti facoltativi): name, mqtt_host, mqtt_port, mqtt_user, mqtt_pass */
+static esp_err_t device_post_h(httpd_req_t *req)
+{
+    cJSON *j = read_json_body(req);
+    if (!j) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "JSON non valido");
+    remote_mqtt_t m;
+    remote_get_mqtt(&m);
+    bool mqtt = cJSON_GetObjectItem(j, "mqtt_host") != NULL;
+    bool ok = copy_field(j, "mqtt_host", m.host, sizeof(m.host)) && copy_field(j, "mqtt_user", m.user, sizeof(m.user)) &&
+              copy_field(j, "mqtt_pass", m.pass, sizeof(m.pass));
+    const cJSON *port = cJSON_GetObjectItem(j, "mqtt_port");
+    if (cJSON_IsNumber(port)) {
+        if (port->valueint < 1 || port->valueint > 65535) ok = false;
+        else m.port = (uint16_t)port->valueint;
+    }
+    if (!m.user[0]) m.pass[0] = 0;
+    const cJSON *name = cJSON_GetObjectItem(j, "name");
+    if (ok && name) {
+        ok = cJSON_IsString(name) && remote_set_name(name->valuestring);
+        if (ok) apply_name();
+    }
+    const cJSON *prefix = cJSON_GetObjectItem(j, "mqtt_prefix");
+    if (ok && prefix) ok = cJSON_IsString(prefix) && remote_set_prefix(prefix->valuestring);
+    if (ok && mqtt) ok = remote_set_mqtt(&m);
+    cJSON_Delete(j);
+    if (!ok) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "nome (lettere, numeri, -) o valori non validi");
+    return send_ok(req);
+}
+
 /* ---------- avvio ---------- */
 
 esp_err_t web_start(void)
 {
     if (mdns_init() == ESP_OK) {
-        mdns_hostname_set("sveglia");
-        mdns_instance_name_set("Radiosveglia");
+        apply_name();   /* nome impostabile da web; predefinito sveglia / sveglia-N */
         mdns_service_add(NULL, "_http", "_tcp", 80, NULL, 0);
     } else {
         ESP_LOGW(TAG, "mDNS non avviato");
@@ -696,6 +825,10 @@ esp_err_t web_start(void)
         {.uri = "/api/settings", .method = HTTP_GET,  .handler = settings_get_h},
         {.uri = "/api/settings", .method = HTTP_POST, .handler = settings_post_h},
         {.uri = "/api/info",   .method = HTTP_GET,    .handler = info_get_h},
+        {.uri = "/api/device", .method = HTTP_GET,    .handler = device_get_h},
+        {.uri = "/api/device", .method = HTTP_POST,   .handler = device_post_h},
+        {.uri = "/api/time",   .method = HTTP_GET,    .handler = time_get_h},
+        {.uri = "/api/time",   .method = HTTP_POST,   .handler = time_post_h},
         {.uri = "/api/sensor", .method = HTTP_GET,    .handler = sensor_get_h},
         {.uri = "/api/thermo", .method = HTTP_GET,    .handler = thermo_get_h},
         {.uri = "/api/thermo", .method = HTTP_POST,   .handler = thermo_post_h},

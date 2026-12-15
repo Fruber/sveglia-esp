@@ -11,8 +11,9 @@
 #include "ui_internal.h"
 
 /* Pagina di inattivita': ora grande, data e prossima sveglia in piccolo.
- * Qualsiasi attivita' (tocco, encoder, sveglia) riporta alla pagina principale.
- * La luminosita' ridotta vale solo qui e solo nella finestra oraria impostata, altrimenti 100%. */
+ * Qualsiasi attivita' (tocco, sveglia) riporta alla pagina principale.
+ * La luminosita' ridotta vale solo qui (e, dopo lo stesso tempo di inattivita', sulle pagine del termostato, che restano
+ * visibili) e solo nella finestra oraria impostata, altrimenti 100%. */
 
 static const char *TAG = "idle";
 static lv_obj_t *s_timer_lbl, *s_idle_page, *s_env, *s_time, *s_date, *s_next;
@@ -138,27 +139,18 @@ static void idle_pressed_cb(lv_event_t *e)
 
 static void idle_timer_cb(lv_timer_t *t)
 {
-    /* l'encoder non passa da un indev LVGL: la sua attivita' la segnaliamo noi */
-    int delta;
-    bool pressed;
-    board_encoder_read(&delta, &pressed);
-    if (delta != 0 || pressed) {
-        static uint32_t last_log;
-        if (lv_tick_elaps(last_log) > 1000) {
-            ESP_LOGI(TAG, "encoder: delta=%d premuto=%d", delta, pressed);
-            last_log = lv_tick_get();
-        }
-        lv_display_trigger_activity(board_display());
-    }
-
     settings_t s;
     settings_get(&s);
     uint32_t inactive = lv_display_get_inactive_time(board_display());
     bool busy = alarms_state() != ALARM_IDLE;
     bool on_idle = lv_screen_active() == s_idle_page;
 
+    bool expired = s.idle_minutes > 0 && !busy && inactive >= (uint32_t)s.idle_minutes * 60000u;
+    /* sulle pagine del termostato si resta dove si e': vale solo l'abbassamento di luminosita' */
+    bool stay = !on_idle && ui_thermo_is_active();
+
     if (!on_idle) {
-        if (s.idle_minutes > 0 && !busy && inactive >= (uint32_t)s.idle_minutes * 60000u) {
+        if (expired && !stay) {
             s_enter_tick = lv_tick_get();
             s_div = 0;
             ESP_LOGI(TAG, "entro in inattivita': inattivo da %u ms (soglia %u min)", (unsigned)inactive, s.idle_minutes);
@@ -179,7 +171,7 @@ static void idle_timer_cb(lv_timer_t *t)
         refresh_labels();
     }
 
-    int want = (on_idle && in_dim_window(&s)) ? s.dim_level : 100;
+    int want = ((on_idle || (stay && expired)) && in_dim_window(&s)) ? s.dim_level : 100;
     if (want != s_last_bl) {
         ESP_LOGI(TAG, "luminosita' %d%% -> %d%%", s_last_bl, want);
         backlight_to(want);

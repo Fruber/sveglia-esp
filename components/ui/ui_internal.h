@@ -23,6 +23,7 @@ void ui_settings_build(lv_obj_t *page);
 
 /* pagina Termostato (con le sotto-pagine Impostazioni e Calendario) */
 void ui_thermo_build(lv_obj_t *page);
+bool ui_thermo_is_active(void);   /* e' visibile una delle pagine del termostato */
 
 /* fiamma di stato del riscaldamento: nascosta con il primo selettore su Off, grigia se spento, rossa se acceso */
 lv_obj_t *ui_thermo_flame_create(lv_obj_t *page, lv_align_t align, int x, int y);
