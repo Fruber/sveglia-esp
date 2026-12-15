@@ -19,8 +19,8 @@
 
 static const char *TAG = "remote";
 
-enum { V_STATUS, V_TEMP, V_HUM, V_SETPOINT, V_MODE, V_PROGRAM, V_HEATING, V_DEMAND, V_ACTION, V_COUNT };
-static const char *const TOPIC[V_COUNT] = {"status", "temperature", "humidity", "setpoint", "mode", "program", "heating", "demand", "action"};
+enum { V_STATUS, V_TEMP, V_HUM, V_SETPOINT, V_MODE, V_PROGRAM, V_HEATING, V_DEMAND, V_ACTION, V_PRESSURE, V_PANEL1, V_PANEL2, V_COUNT };
+static const char *const TOPIC[V_COUNT] = {"status", "temperature", "humidity", "setpoint", "mode", "program", "heating", "demand", "action", "pressure", "panel1", "panel2"};
 static const char *const PROGRAM[] = {"off", "p1", "p2", "manual"};
 
 static SemaphoreHandle_t s_lock;
@@ -153,6 +153,10 @@ static void command(const char *what, const char *value)
         else return;
         thermostat_set_mode2(TH_M2_OFF);
         thermostat_set_mode1(m);
+    } else if (strcmp(what, "panel1") == 0 || strcmp(what, "panel2") == 0) {
+        /* attiva/disattiva un pannello: lo stato e' sincronizzato tra tutte le schede */
+        bool on = strcasecmp(value, "ON") == 0;
+        if (on || strcasecmp(value, "OFF") == 0) panels_set_enabled(what[5] - '0', on);
     } else if (strcmp(what, "program") == 0) {
         for (int i = 0; i < 4; i++) {
             if (strcasecmp(value, PROGRAM[i]) == 0) thermostat_set_mode2((th_mode2_t)i);
@@ -320,11 +324,30 @@ static void publish_discovery(void)
     cJSON_AddStringToObject(o, "unit_of_measurement", "%");
     config_send("sensor", "humidity", o);
 
+    o = config_new("Pressione", "pressure");
+    add_topic(o, "state_topic", "pressure");
+    cJSON_AddStringToObject(o, "device_class", "atmospheric_pressure");
+    cJSON_AddStringToObject(o, "unit_of_measurement", "hPa");
+    config_send("sensor", "pressure", o);
+
     o = config_new("Riscaldamento", "heating");
     add_topic(o, "state_topic", "heating");
     cJSON_AddStringToObject(o, "payload_on", "ON");
     cJSON_AddStringToObject(o, "payload_off", "OFF");
     config_send("binary_sensor", "heating", o);
+
+    for (int i = 1; i <= 2; i++) {
+        char title[16], leaf[8], cmd[16];
+        snprintf(title, sizeof(title), "Display %d", i);
+        snprintf(leaf, sizeof(leaf), "panel%d", i);
+        snprintf(cmd, sizeof(cmd), "panel%d/set", i);
+        o = config_new(title, leaf);
+        add_topic(o, "state_topic", leaf);
+        add_topic(o, "command_topic", cmd);
+        cJSON_AddStringToObject(o, "payload_on", "ON");
+        cJSON_AddStringToObject(o, "payload_off", "OFF");
+        config_send("switch", leaf, o);
+    }
 
     o = config_new("Programma", "program");
     add_topic(o, "state_topic", "program");
@@ -346,13 +369,21 @@ static void publish_changes(void)
     snprintf(v[V_STATUS], 16, "online");
     float t, h, p;
     if (st.temp_ok) snprintf(v[V_TEMP], 16, "%.1f", st.temp / 10.0f);
-    if (bme280_get(&t, &h, &p)) snprintf(v[V_HUM], 16, "%d", (int)(h + 0.5f));
+    if (bme280_get(&t, &h, &p)) {
+        snprintf(v[V_HUM], 16, "%d", (int)(h + 0.5f));
+        snprintf(v[V_PRESSURE], 16, "%d", (int)(p + 0.5f));   /* hPa */
+    }
     snprintf(v[V_SETPOINT], 16, "%.1f", st.setpoint / 10.0f);
     snprintf(v[V_MODE], 16, "%s", mode_name(&st));
     snprintf(v[V_PROGRAM], 16, "%s", PROGRAM[st.m2]);
     snprintf(v[V_HEATING], 16, "%s", st.heating ? "ON" : "OFF");
     snprintf(v[V_DEMAND], 16, "%s", st.demand ? "ON" : "OFF");
     snprintf(v[V_ACTION], 16, "%s", st.heating ? "heating" : st.enabled ? "idle" : "off");
+    for (int i = 0; i < 2; i++) {
+        panel_info_t pi;
+        panels_get(i + 1, &pi);
+        snprintf(v[V_PANEL1 + i], 16, "%s", pi.enabled ? "ON" : "OFF");
+    }
     for (int i = 0; i < V_COUNT; i++) {
         if (v[i][0] && strcmp(v[i], s_sent[i]) != 0) publish(i, v[i]);
     }

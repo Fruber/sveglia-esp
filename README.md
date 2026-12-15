@@ -13,7 +13,7 @@ An alarm clock radio firmware for the **WT32-SC01-PLUS** board (ESP32-S3, 480x32
 - Two or more panels on the same network (ID 1-4): each keeps its own programme, the relay closes if any enabled panel asks for heat, and every panel shows the same flame. Panels 1 and 2 can be disabled from either display (synchronised). Panel 1 is `sveglia.local`, the others `sveglia-N.local`
 - Web page organised in tabs (thermostat, radio and MP3, alarms, screen and LED, system)
 - Device name set from the web page (`<name>.local`, DHCP and MQTT topics)
-- MQTT for openHAB (and through it Google Home): state and commands under `<prefix>/<name>/` (prefix set from the web page); Home Assistant style MQTT discovery, so openHAB finds the device by itself; manual openHAB files in `docs/openhab/`
+- MQTT for openHAB (and through it Google Home): state and commands under `<prefix>/<name>/` (prefix set from the web page); including pressure and on/off switches for panels 1 and 2; Home Assistant style MQTT discovery, so openHAB finds the device by itself; manual openHAB files in `docs/openhab/`
 - Manual date and time setting, on the display and on the web page, for when there is no internet
 - Over-the-air (OTA) updates, password protected, with automatic rollback
 - WiFi setup through SoftAP provisioning (Espressif "ESP SoftAP Prov" app)

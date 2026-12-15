@@ -55,7 +55,7 @@ Componente `components/thermostat` (logica, calendario, NVS namespace "thermo"),
 
 ## Nome in rete e MQTT
 
-`components/remote`: nome del dispositivo (mDNS, DHCP, topic; predefinito `sveglia`/`sveglia-N`) e client MQTT (`espressif/mqtt`, tolto da ESP-IDF 6), configurati da web (`GET/POST /api/device`, NVS "remote"; la password non si rilegge). Topic `<prefisso>/<nome>/{status,temperature,humidity,setpoint,mode,program,heating,demand,action}` retained (prefisso da web, predefinito `sveglia`); a ogni connessione si pubblica l'MQTT Discovery sotto `homeassistant/` (climate, sensori, riscaldamento, programma; identificativo dal MAC); comandi `setpoint/set`, `mode/set` (off/heat/auto), `program/set`; i comandi retained sono ignorati. File di esempio openHAB in `docs/openhab/`.
+`components/remote`: nome del dispositivo (mDNS, DHCP, topic; predefinito `sveglia`/`sveglia-N`) e client MQTT (`espressif/mqtt`, tolto da ESP-IDF 6), configurati da web (`GET/POST /api/device`, NVS "remote"; la password non si rilegge). Topic `<prefisso>/<nome>/{status,temperature,humidity,pressure,setpoint,mode,program,heating,demand,action,panel1,panel2}` retained (prefisso da web, predefinito `sveglia`); a ogni connessione si pubblica l'MQTT Discovery sotto `homeassistant/` (climate, sensori, riscaldamento, programma; identificativo dal MAC); comandi `setpoint/set`, `mode/set` (off/heat/auto), `program/set`, `panel1/set`, `panel2/set` (ON/OFF, attiva il pannello); i comandi retained sono ignorati. File di esempio openHAB in `docs/openhab/`.
 
 Il BME280 non viene mai abbandonato: se manca o le letture falliscono, il task lo ricollega ogni 5 s.
 

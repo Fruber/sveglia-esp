@@ -4,18 +4,24 @@ Bridge mqtt:broker:casa "Broker MQTT" [ host="192.168.1.10", port=1883 ] {
     Channels:
         Type number : temperature [ stateTopic="sveglia/termostato/temperature" ]
         Type number : humidity    [ stateTopic="sveglia/termostato/humidity" ]
+        Type number : pressure    [ stateTopic="sveglia/termostato/pressure" ]
         Type number : setpoint    [ stateTopic="sveglia/termostato/setpoint", commandTopic="sveglia/termostato/setpoint/set" ]
         Type string : mode        [ stateTopic="sveglia/termostato/mode", commandTopic="sveglia/termostato/mode/set" ]
         Type string : program     [ stateTopic="sveglia/termostato/program", commandTopic="sveglia/termostato/program/set" ]
         Type switch : heating     [ stateTopic="sveglia/termostato/heating", on="ON", off="OFF" ]
+        Type switch : panel1      [ stateTopic="sveglia/termostato/panel1", commandTopic="sveglia/termostato/panel1/set", on="ON", off="OFF" ]
+        Type switch : panel2      [ stateTopic="sveglia/termostato/panel2", commandTopic="sveglia/termostato/panel2/set", on="ON", off="OFF" ]
     }
     Thing topic termostato2 "Termostato camera" [ availabilityTopic="sveglia/sveglia-2/status", payloadAvailable="online", payloadNotAvailable="offline" ] {
     Channels:
         Type number : temperature [ stateTopic="sveglia/sveglia-2/temperature" ]
         Type number : humidity    [ stateTopic="sveglia/sveglia-2/humidity" ]
+        Type number : pressure    [ stateTopic="sveglia/sveglia-2/pressure" ]
         Type number : setpoint    [ stateTopic="sveglia/sveglia-2/setpoint", commandTopic="sveglia/sveglia-2/setpoint/set" ]
         Type string : mode        [ stateTopic="sveglia/sveglia-2/mode", commandTopic="sveglia/sveglia-2/mode/set" ]
         Type string : program     [ stateTopic="sveglia/sveglia-2/program", commandTopic="sveglia/sveglia-2/program/set" ]
         Type switch : heating     [ stateTopic="sveglia/sveglia-2/heating", on="ON", off="OFF" ]
+        Type switch : panel1      [ stateTopic="sveglia/sveglia-2/panel1", commandTopic="sveglia/sveglia-2/panel1/set", on="ON", off="OFF" ]
+        Type switch : panel2      [ stateTopic="sveglia/sveglia-2/panel2", commandTopic="sveglia/sveglia-2/panel2/set", on="ON", off="OFF" ]
     }
 }

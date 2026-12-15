@@ -10,8 +10,8 @@
  * e "sveglia-N" per gli altri.
  *
  * Topic, sotto <prefisso>/<nome>/ (prefisso impostabile, predefinito "sveglia"; stati "retained"):
- *   status (online/offline), temperature, humidity, setpoint, mode (off/heat/auto),
- *   program (off/p1/p2/manual), heating (rele': ON/OFF), demand (richiesta di questo pannello), action (heating/idle/off)
+ *   status (online/offline), temperature, humidity, pressure (hPa), setpoint, mode (off/heat/auto),
+ *   program (off/p1/p2/manual), panel1 e panel2 (ON = attivo, comandabili), heating (rele': ON/OFF), demand (richiesta di questo pannello), action (heating/idle/off)
  * A ogni connessione pubblica le configurazioni "MQTT Discovery" sotto homeassistant/, con cui openHAB
  * (binding Home Assistant) trova il dispositivo da solo.
  * Comandi: setpoint/set, mode/set, program/set (i messaggi retained vengono ignorati). */
