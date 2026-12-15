@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Progetto
 
-Radiosveglia per la scheda WT32-SC01-PLUS (ESP32-S3, display 480x320 ST7796, touch FT5x06). Firmware in C con ESP-IDF 6.1 e UI in LVGL 9. Funzioni previste: web radio in streaming, MP3 da microSD, sveglie, lista radio gestibile da una pagina web servita dalla scheda (selezione dal display). Specifiche hardware e pin: `docs/WT32-SC01-PLUS_DOCUMENTATION_EN.md` (è la documentazione di un altro progetto PlatformIO/Arduino sulla stessa scheda, usata solo come riferimento per i pin).
+Radiosveglia per la scheda WT32-SC01-PLUS (ESP32-S3, display 480x320 ST7796, touch FT5x06). Firmware in C con ESP-IDF 6.1 e UI in LVGL 9. Funzioni: web radio, MP3 da microSD, sveglie, timer, cronotermostato con piu' pannelli, pagina web, MQTT per openHAB (elenco completo nel README). Specifiche hardware e pin: `docs/WT32-SC01-PLUS_DOCUMENTATION_EN.md` (è la documentazione di un altro progetto PlatformIO/Arduino sulla stessa scheda, usata solo come riferimento per i pin).
 
 ## Comandi
 
@@ -19,7 +19,7 @@ Poi: `idf.py set-target esp32s3` (una volta), `idf.py build`, `idf.py -p COM5 fl
 ## Architettura
 
 - `main/` contiene solo `app_main`, che inizializza i moduli e costruisce la UI.
-- `components/board/` incapsula tutto l'hardware della scheda (pin in `board.h`): bus i80 8-bit + ST7796, touch FT5x06 su I2C, backlight LEDC, e l'aggancio a LVGL tramite `esp_lvgl_port`. I pin I2S (BCLK 36, LRC 35, DOUT 37) e SD (SPI: CS 41, CLK 39, MOSI 40, MISO 38) sono già definiti ma non ancora usati.
+- `components/board/` incapsula tutto l'hardware della scheda (pin in `board.h`): bus i80 8-bit + ST7796, touch FT5x06 su I2C, backlight LEDC, e l'aggancio a LVGL tramite `esp_lvgl_port`. Pin I2S (amplificatore): BCLK 36, LRC 35, DOUT 37; SD in SPI: CS 41, CLK 39, MOSI 40, MISO 38.
 - Qualsiasi chiamata LVGL fuori dal task LVGL va racchiusa in `lvgl_port_lock(0)` / `lvgl_port_unlock()`.
 - L'encoder rotativo e' stato tolto: GPIO14 (J5 pin 7) e' l'uscita riscaldamento (rele' tramite transistor), GPIO13 e' libero, GPIO21 resta un pulsante per il reset del WiFi. La PSRAM è quad (modulo 16MB/2MB): non usare la modalità octal, che occuperebbe i GPIO 35-37 usati dall'I2S.
 - Le dipendenze del registry sono dichiarate nei `idf_component.yml` dei singoli componenti. `managed_components/`, `build/` e `sdkconfig` non sono versionati; i default stanno in `sdkconfig.defaults` (flash 16MB, PSRAM quad, partizioni custom in `partitions.csv`).
@@ -34,12 +34,6 @@ Poi: `idf.py set-target esp32s3` (una volta), `idf.py build`, `idf.py -p COM5 fl
 - Fluidita': il collo di bottiglia e' il disegno di LVGL sulla CPU, non l'invio al display (~3 ms a fotogramma) ne' la dimensione/posizione dei buffer. Un fotogramma costa 40-50 ms senza stream e 55-80 ms con lo stream attivo (decoder e WiFi contendono memoria e cache; separare i core non ha aiutato); la Home pesa di piu' per l'ora ingrandita con `transform_scale`. Per questo il cambio pagina e' secco, senza transizioni. Provate e senza effetto misurabile: ombre del tema, transizione OVER, cache dei cerchi, ottimizzazioni WiFi in IRAM, buffer di disegno in PSRAM (la libreria `esp_lvgl_port` per LVGL 9 non ha il buffer di appoggio `trans_size` e il driver i80 pretende indirizzi e dimensioni allineati alla cache).
 - Idee non provate: flash in QIO (richiede reflash del bootloader via cavo), PSRAM a 80 MHz, cache istruzioni da 32 KB (costa 16 KB di RAM interna), carattere grande generato al posto dell'ora trasformata.
 - Diagnosi: `ui_idle.c` logga ingresso/uscita dall'inattivita', cambi di luminosita' ; un log periodico di stato (battito) serve a capire se la grafica e' bloccata e conviene rimetterlo per diagnosticare. Aprire la seriale con pyserial resetta la scheda; per leggere in modo affidabile salvare su file e riconnettersi se la porta cade. Per le misure: confrontare sempre stesse condizioni (con/senza stream) e ripetere.
-
-## Funzioni pianificate
-
-- **Luminosità automatica:** ora di inizio e fine abbassamento configurabili (anche a cavallo della mezzanotte), con valori in NVS e modificabili dalla pagina impostazioni.
-
-- **Modalita' inattivita' (da fare):** se non si tocca nulla per un tempo configurabile in minuti, lo schermo mostra solo l'ora in grande, la data e, in piccolo, la prossima sveglia. Il tempo va tra le impostazioni (NVS, modificabile anche da web). Da decidere: cosa deve svegliare lo schermo (tocco, sveglia che suona) e se abbassare anche la luminosita'.
 
 ## Sensore BME280
 
